@@ -1,0 +1,23 @@
+# QuestFactory generated output
+Tools/QuestFactory/__pycache__/
+Tools/QuestFactory/*_raw.txt
+Tools/QuestFactory/*report*.json
+Tools/QuestFactory/extracted_tasks*.json
+Tools/QuestFactory/flavored_tasks.json
+Tools/QuestFactory/plain_tasks.json
+Tools/QuestFactory/questforge_import.json
+Tools/QuestFactory/raw_tasks.txt
+Tools/QuestFactory/model_auditions/
+Tools/QuestFactory/model_auditions_big/
+
+# Importer backups
+*.bak-importer
+
+# Xcode user-local state
+*.xcuserstate
+xcuserdata/
+QuestForge.xcodeproj/project.xcworkspace/xcuserdata/
+QuestForge.xcodeproj/xcuserdata/
+
+# macOS junk
+.DS_Store
