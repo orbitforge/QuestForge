@@ -77,6 +77,13 @@ struct MainTabView: View {
                 .tabItem {
                     Label("Stats", systemImage: "chart.bar.fill")
                 }
+
+#if os(macOS) && DEBUG
+            QuestFactoryView()
+                .tabItem {
+                    Label("Factory", systemImage: "terminal")
+                }
+#endif
             
             SettingsView()
                 .tabItem {

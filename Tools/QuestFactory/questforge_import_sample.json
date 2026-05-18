@@ -1,0 +1,71 @@
+[
+  {
+    "importId": "qf-20260516-001-homeops-kitchen-entropy-suppression-run",
+    "title": "Kitchen Entropy Suppression Run",
+    "description": "Reset the kitchen before the countertop civilization develops agriculture.",
+    "category": "HomeOps",
+    "tags": [
+      "home",
+      "reset",
+      "entropy-control"
+    ],
+    "difficultyTier": 2,
+    "xpBase": 50,
+    "xpPerObjective": 10,
+    "objectives": [
+      {
+        "text": "Clear counters",
+        "completed": false
+      },
+      {
+        "text": "Load dishwasher",
+        "completed": false
+      },
+      {
+        "text": "Take out trash if needed",
+        "completed": false
+      }
+    ],
+    "status": "active",
+    "overdueThresholdDays": 3,
+    "overdueEscalationDays": 3,
+    "urgencyLevel": "low",
+    "priority": 2,
+    "dueDate": "2026-05-16",
+    "dueTime": "18:00"
+  },
+  {
+    "importId": "qf-20260516-002-metaops-questforge-factory-skeleton",
+    "title": "QuestForge Factory Skeleton",
+    "description": "Build the boring machine that makes valid QuestForge JSON so the LLM gremlins stay upstream.",
+    "category": "MetaOps",
+    "tags": [
+      "questforge",
+      "factory",
+      "json"
+    ],
+    "difficultyTier": 3,
+    "xpBase": 50,
+    "xpPerObjective": 10,
+    "objectives": [
+      {
+        "text": "Create QuestFactory tools folder",
+        "completed": false
+      },
+      {
+        "text": "Create deterministic assembler script",
+        "completed": false
+      },
+      {
+        "text": "Generate sample QuestForge import JSON",
+        "completed": false
+      }
+    ],
+    "status": "active",
+    "overdueThresholdDays": 3,
+    "overdueEscalationDays": 3,
+    "urgencyLevel": "moderate",
+    "priority": 3,
+    "dueDate": "2026-05-16"
+  }
+]

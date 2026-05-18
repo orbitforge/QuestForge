@@ -1,0 +1,503 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="/Users/elbancol/Documents/Xcode/QuestForge/Tools/QuestFactory"
+MLX="/Users/elbancol/Library/Python/3.9/bin/mlx_lm.generate"
+LLAMA3_1_8B="/Users/elbancol/AI/MLX-Models/Llama-3.1-8B-Instruct-4bit"
+FLAVOR_MODEL="/Users/elbancol/AI/MLX-Models/gemma-3-12b-it-4bit"
+
+cd "$ROOT"
+
+MODE="quality"
+
+usage() {
+  cat <<'TEXT'
+Usage: ./run_quest_factory.sh --mode quick|quality|plain|opera
+
+Modes:
+  quick    Single llama3_1_8b extractor, Arbiter Rick, flavor, finalizer, assembler.
+  quality  Existing validated multi-model quality script.
+  plain    Single llama3_1_8b extractor, Arbiter Rick, factual finalizer, assembler.
+  opera    Experimental alias to quality for now.
+TEXT
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --mode)
+      if [ "$#" -lt 2 ]; then
+        echo "ERROR: --mode requires a value."
+        usage
+        exit 2
+      fi
+      MODE="$2"
+      shift 2
+      ;;
+    --mode=*)
+      MODE="${1#--mode=}"
+      shift
+      ;;
+    -m)
+      if [ "$#" -lt 2 ]; then
+        echo "ERROR: -m requires a value."
+        usage
+        exit 2
+      fi
+      MODE="$2"
+      shift 2
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "ERROR: Unknown argument: $1"
+      usage
+      exit 2
+      ;;
+  esac
+done
+
+MODE="$(printf "%s" "$MODE" | tr '[:upper:]' '[:lower:]')"
+
+REPORT_READY=0
+
+now_epoch() {
+  python3 -c 'import time; print(f"{time.time():.6f}")'
+}
+
+elapsed_between() {
+  python3 -c 'import sys; print(f"{float(sys.argv[2]) - float(sys.argv[1]):.6f}")' "$1" "$2"
+}
+
+setup_benchmark_report() {
+  RUN_ID="qf-$(date -u +%Y%m%dT%H%M%SZ)-$$"
+  RUN_STARTED_EPOCH="$(now_epoch)"
+  STAGE_TIMINGS_FILE="$ROOT/.factory_stage_timings_${RUN_ID}.jsonl"
+  MODEL_TIMINGS_FILE="$ROOT/.factory_model_timings_${RUN_ID}.jsonl"
+  MODELS_ATTEMPTED_FILE="$ROOT/.factory_models_attempted_${RUN_ID}.txt"
+
+  : > "$STAGE_TIMINGS_FILE"
+  : > "$MODEL_TIMINGS_FILE"
+  : > "$MODELS_ATTEMPTED_FILE"
+  REPORT_READY=1
+}
+
+write_benchmark_report() {
+  local status="$1"
+  local finished_epoch
+  finished_epoch="$(now_epoch)"
+
+  python3 write_factory_run_report.py \
+    --run-id "$RUN_ID" \
+    --mode "$MODE" \
+    --started-epoch "$RUN_STARTED_EPOCH" \
+    --finished-epoch "$finished_epoch" \
+    --exit-status "$status" \
+    --stage-timings "$STAGE_TIMINGS_FILE" \
+    --model-timings "$MODEL_TIMINGS_FILE" \
+    --models-attempted "$MODELS_ATTEMPTED_FILE" \
+    --out factory_run_report.json
+}
+
+on_exit() {
+  local status="$?"
+  trap - EXIT
+
+  if [ "$REPORT_READY" = "1" ]; then
+    set +e
+    write_benchmark_report "$status"
+    rm -f "$STAGE_TIMINGS_FILE" "$MODEL_TIMINGS_FILE" "$MODELS_ATTEMPTED_FILE"
+  fi
+
+  exit "$status"
+}
+
+record_model_attempted() {
+  local model_name="$1"
+  printf "%s\n" "$model_name" >> "$MODELS_ATTEMPTED_FILE"
+}
+
+record_stage_timing() {
+  local stage_name="$1"
+  local started_epoch="$2"
+  local finished_epoch="$3"
+  local status="$4"
+  local elapsed
+  elapsed="$(elapsed_between "$started_epoch" "$finished_epoch")"
+  printf '{"name":"%s","started_epoch":%s,"finished_epoch":%s,"elapsed_seconds":%s,"status":%s}\n' \
+    "$stage_name" "$started_epoch" "$finished_epoch" "$elapsed" "$status" >> "$STAGE_TIMINGS_FILE"
+}
+
+record_model_timing() {
+  local stage_name="$1"
+  local model_name="$2"
+  local started_epoch="$3"
+  local finished_epoch="$4"
+  local status="$5"
+  local elapsed
+  elapsed="$(elapsed_between "$started_epoch" "$finished_epoch")"
+  printf '{"stage":"%s","model":"%s","started_epoch":%s,"finished_epoch":%s,"elapsed_seconds":%s,"status":%s}\n' \
+    "$stage_name" "$model_name" "$started_epoch" "$finished_epoch" "$elapsed" "$status" >> "$MODEL_TIMINGS_FILE"
+}
+
+time_stage() {
+  local stage_name="$1"
+  shift
+
+  local started_epoch
+  local finished_epoch
+  local status
+  started_epoch="$(now_epoch)"
+  set +e
+  "$@"
+  status="$?"
+  set -e
+  finished_epoch="$(now_epoch)"
+  record_stage_timing "$stage_name" "$started_epoch" "$finished_epoch" "$status"
+  return "$status"
+}
+
+setup_benchmark_report
+trap on_exit EXIT
+
+rm -f questforge_import.json
+
+require_raw_tasks() {
+  if [ ! -f raw_tasks.txt ]; then
+    echo "ERROR: raw_tasks.txt not found."
+    echo "Create raw_tasks.txt first, then rerun."
+    exit 1
+  fi
+}
+
+require_model() {
+  local model_name="$1"
+  local model_path="$2"
+
+  if [ ! -d "$model_path" ]; then
+    echo "ERROR: $model_name model path not found: $model_path"
+    exit 1
+  fi
+}
+
+copy_output_to_clipboard() {
+  if command -v pbcopy >/dev/null 2>&1; then
+    pbcopy < questforge_import.json
+    echo "Copied to clipboard."
+  else
+    echo "Clipboard copy skipped: pbcopy not found."
+  fi
+}
+
+build_extractor_prompt() {
+  cat > extractor_prompt.md <<'TEXT'
+You are the QuestForge Extractor Machine.
+
+Convert messy human task language into neutral structured task records.
+
+Rules:
+- Extract only tasks that are actually present in the input.
+- Do not add flavor, jokes, lore, or dramatic wording.
+- Do not create tasks that are merely implied unless they are strongly required by the user's wording.
+- Preserve the user's intent.
+- Use concise task titles.
+- Split clearly separate tasks into separate records.
+- Keep objectives practical and literal.
+- Create 1-3 concrete objectives per task.
+- Use 1 objective only for truly atomic tasks.
+- Use 2-3 objectives when the task naturally has setup/action/finish steps.
+- Do not invent unrelated work.
+- If a task needs a final placement/reminder step to prevent forgetting, you may include it as an objective.
+- If a date or time is ambiguous, write the original phrase in uncertainties instead of guessing.
+- Output JSON only.
+- Do not wrap the JSON in markdown.
+- Do not include commentary.
+
+Output shape:
+[
+  {
+    "source_text": "exact phrase or sentence from the user input",
+    "title": "neutral task title",
+    "objectives": ["literal objective 1", "literal objective 2"],
+    "category": "HomeOps | FamilyOps | ClinicOps | ShopForgeOps | QuestForgeOps | MetaOps | GeneralOps",
+    "due_date": "YYYY-MM-DD or null",
+    "due_time": "HH:MM or null",
+    "priority_hint": "low | normal | high | critical | unknown",
+    "difficulty_hint": "tiny | small | medium | large | epic | unknown",
+    "salience_hint": "short plain reason this task matters, or null",
+    "uncertainties": ["anything ambiguous or missing"]
+  }
+]
+
+Examples:
+Input task: unload the dishwasher
+Good objectives:
+- Remove clean dishes from dishwasher
+- Put dishes away in cabinets or drawers
+
+Input task: move the laundry to the dryer
+Good objectives:
+- Move wet laundry from washer to dryer
+- Start dryer cycle
+
+Input task: print Cami's school papers before tomorrow morning
+Good objectives:
+- Find Cami's school papers
+- Print the papers
+- Place printed papers somewhere visible for tomorrow
+
+Input:
+TEXT
+
+  cat raw_tasks.txt >> extractor_prompt.md
+}
+
+run_single_extractor() {
+  local audition_dir="$1"
+  local model_name="$2"
+  local model_path="$3"
+
+  mkdir -p "$audition_dir"
+  rm -f "$audition_dir"/*_raw.txt
+
+  echo ""
+  echo "Extractor model: $model_name"
+  record_model_attempted "$model_name"
+  require_model "$model_name" "$model_path"
+
+  local started_epoch
+  local finished_epoch
+  local status
+  started_epoch="$(now_epoch)"
+  set +e
+  "$MLX" \
+    --model "$model_path" \
+    --prompt "$(cat extractor_prompt.md)" \
+    --max-tokens 1200 \
+    2>&1 | tee "$audition_dir/${model_name}_raw.txt"
+  status="$?"
+  set -e
+  finished_epoch="$(now_epoch)"
+  record_model_timing "extractor" "$model_name" "$started_epoch" "$finished_epoch" "$status"
+  return "$status"
+}
+
+build_flavor_prompt() {
+  cat > flavor_prompt.md <<'TEXT'
+You are the QuestForge Flavor Machine.
+
+Your job:
+Transform neutral extracted task records into high-salience QuestForge task records.
+
+Rules:
+- Preserve the original task facts.
+- Do not add new tasks.
+- Do not remove required objectives.
+- Do not change category, due_date, due_time, priority_hint, or source_text.
+- Make titles more memorable, but still clear.
+- Make descriptions vivid, funny, and motivating.
+- Keep flavor short and practical.
+- Avoid cringe overload.
+- Output JSON only.
+- Do not wrap the JSON in markdown.
+- Do not include commentary.
+- Tags must describe domain, action, or context.
+- Do not use generic tags like short, useful, task, quest, todo, or general.
+
+Convert each input task into this output shape:
+[
+  {
+    "title": "salient quest title",
+    "description": "brief motivating description",
+    "category": "same category from input",
+    "tags": ["domain", "action", "context"],
+    "objectives": ["same factual objectives, optionally clearer"],
+    "difficulty_tier": 1,
+    "priority": 2,
+    "urgency_level": "low",
+    "due_date": null,
+    "due_time": null,
+    "source_text": "same source_text from input"
+  }
+]
+
+Mapping rules:
+- difficulty_hint tiny -> difficulty_tier 1
+- difficulty_hint small -> difficulty_tier 2
+- difficulty_hint medium -> difficulty_tier 3
+- difficulty_hint large -> difficulty_tier 5
+- difficulty_hint epic -> difficulty_tier 7
+- priority_hint low -> priority 1
+- priority_hint normal -> priority 2
+- priority_hint high -> priority 3
+- priority_hint critical -> priority 4
+- priority 1 -> urgency_level low
+- priority 2 -> urgency_level low
+- priority 3 -> urgency_level moderate
+- priority 4 -> urgency_level critical
+- Preserve null due_date as null.
+- Preserve null due_time as null.
+- If due_time exists, preserve it exactly.
+
+Input JSON:
+TEXT
+
+  cat extracted_tasks_clean.json >> flavor_prompt.md
+}
+
+run_flavor_model() {
+  record_model_attempted "gemma3_12b_flavor"
+  require_model "flavor" "$FLAVOR_MODEL"
+
+  local started_epoch
+  local finished_epoch
+  local status
+  started_epoch="$(now_epoch)"
+  set +e
+  "$MLX" \
+    --model "$FLAVOR_MODEL" \
+    --prompt "$(cat flavor_prompt.md)" \
+    --max-tokens 2400 \
+    2>&1 | tee flavored_tasks_llm_raw.txt
+  status="$?"
+  set -e
+  finished_epoch="$(now_epoch)"
+  record_model_timing "flavor" "gemma3_12b_flavor" "$started_epoch" "$finished_epoch" "$status"
+  return "$status"
+}
+
+finalize_flavor_and_assemble() {
+  if python3 finalize_flavored_tasks.py; then
+    python3 questforge_factory.py --input flavored_tasks.json --out questforge_import.json
+    return
+  fi
+
+  echo "WARNING: Flavor output could not be finalized; falling back to plain normalized tasks."
+  python3 finalize_plain_tasks.py --input extracted_tasks_clean.json --out plain_tasks.json
+  python3 questforge_factory.py --input plain_tasks.json --out questforge_import.json
+}
+
+run_flavor_and_assemble() {
+  echo ""
+  echo "4/7 Building flavor prompt..."
+  time_stage "build_flavor_prompt" build_flavor_prompt
+
+  echo ""
+  echo "5/7 Running flavor model..."
+  time_stage "run_flavor_model" run_flavor_model
+
+  echo ""
+  echo "6/7 Finalizing flavor and assembling QuestForge JSON..."
+  time_stage "finalize_flavor_and_assemble" finalize_flavor_and_assemble
+}
+
+finish_run() {
+  local label="$1"
+
+  echo ""
+  echo "7/7 Copying QuestForge import JSON to clipboard..."
+  time_stage "copy_output_to_clipboard" copy_output_to_clipboard
+
+  echo ""
+  echo "QuestFactory $label Run complete."
+  echo "Output: $ROOT/questforge_import.json"
+  echo ""
+  echo "Next: Import generated quests from the Factory preview."
+}
+
+run_quick() {
+  echo ""
+  echo "QuestFactory Quick Run"
+  echo "======================"
+  require_raw_tasks
+
+  echo ""
+  echo "1/7 Building extractor prompt..."
+  time_stage "build_extractor_prompt" build_extractor_prompt
+
+  echo ""
+  echo "2/7 Running single extractor..."
+  time_stage "run_single_extractor_llama3_1_8b" run_single_extractor "model_auditions" "llama3_1_8b" "$LLAMA3_1_8B"
+
+  echo ""
+  echo "3/7 Running Arbiter Rick..."
+  time_stage "run_arbiter" python3 arbiter_rick.py --input-dir model_auditions
+
+  run_flavor_and_assemble
+  finish_run "Quick"
+}
+
+run_plain() {
+  echo ""
+  echo "QuestFactory Plain Run"
+  echo "======================"
+  require_raw_tasks
+
+  echo ""
+  echo "1/6 Building extractor prompt..."
+  time_stage "build_extractor_prompt" build_extractor_prompt
+
+  echo ""
+  echo "2/6 Running single extractor..."
+  time_stage "run_single_extractor_llama3_1_8b" run_single_extractor "model_auditions" "llama3_1_8b" "$LLAMA3_1_8B"
+
+  echo ""
+  echo "3/6 Running Arbiter Rick..."
+  time_stage "run_arbiter" python3 arbiter_rick.py --input-dir model_auditions
+
+  echo ""
+  echo "4/6 Finalizing plain tasks..."
+  time_stage "finalize_plain_tasks" python3 finalize_plain_tasks.py --input extracted_tasks_clean.json --out plain_tasks.json
+
+  echo ""
+  echo "5/6 Assembling QuestForge JSON..."
+  time_stage "assemble_questforge_import" python3 questforge_factory.py --input plain_tasks.json --out questforge_import.json
+
+  echo ""
+  echo "6/6 Copying QuestForge import JSON to clipboard..."
+  time_stage "copy_output_to_clipboard" copy_output_to_clipboard
+
+  echo ""
+  echo "QuestFactory Plain Run complete."
+  echo "Output: $ROOT/questforge_import.json"
+  echo ""
+  echo "Next: Import generated quests from the Factory preview."
+}
+
+case "$MODE" in
+  quality)
+    echo "QuestFactory wrapper selected mode: quality"
+    record_model_attempted "qwen3_4b"
+    record_model_attempted "qwen3_14b"
+    record_model_attempted "gemma3_text_12b"
+    record_model_attempted "gemma3_12b"
+    record_model_attempted "llama3_1_8b"
+    record_model_attempted "gemma3_12b_flavor"
+    time_stage "quality_script" ./run_quest_factory_quality.sh
+    ;;
+  quick)
+    echo "QuestFactory wrapper selected mode: quick"
+    run_quick
+    ;;
+  plain)
+    echo "QuestFactory wrapper selected mode: plain"
+    run_plain
+    ;;
+  opera|full-goblin-opera|full_goblin_opera)
+    echo "QuestFactory wrapper selected mode: opera"
+    echo "Full Goblin Opera is experimental and currently aliases to Quality Mode."
+    record_model_attempted "qwen3_4b"
+    record_model_attempted "qwen3_14b"
+    record_model_attempted "gemma3_text_12b"
+    record_model_attempted "gemma3_12b"
+    record_model_attempted "llama3_1_8b"
+    record_model_attempted "gemma3_12b_flavor"
+    time_stage "quality_script" ./run_quest_factory_quality.sh
+    ;;
+  *)
+    echo "ERROR: Unknown QuestFactory mode: $MODE"
+    usage
+    exit 2
+    ;;
+esac
