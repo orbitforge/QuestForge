@@ -154,6 +154,7 @@ struct QuestDTO: Codable {
     let recurringRule: RecurrenceRuleDTO?
     let template: String?
     let createdAt: String?
+    let updatedAt: String?
     let completedAt: String?
     let lastProgressAt: String?
 
@@ -187,6 +188,7 @@ struct QuestDTO: Codable {
         case recurringRule
         case template
         case createdAt
+        case updatedAt
         case completedAt
         case lastProgressAt
     }
@@ -216,6 +218,7 @@ struct QuestDTO: Codable {
         recurringRule: RecurrenceRuleDTO?,
         template: String?,
         createdAt: String?,
+        updatedAt: String? = nil,
         completedAt: String?,
         lastProgressAt: String?
     ) {
@@ -243,6 +246,7 @@ struct QuestDTO: Codable {
         self.recurringRule = recurringRule
         self.template = template
         self.createdAt = createdAt
+        self.updatedAt = updatedAt
         self.completedAt = completedAt
         self.lastProgressAt = lastProgressAt
     }
@@ -284,6 +288,7 @@ struct QuestDTO: Codable {
         recurringRule = try container.decodeIfPresent(RecurrenceRuleDTO.self, forKey: .recurringRule)
         template = try container.decodeFlexibleStringIfPresent(forKeys: [.template])
         createdAt = try container.decodeFlexibleStringIfPresent(forKeys: [.createdAt])
+        updatedAt = try container.decodeFlexibleStringIfPresent(forKeys: [.updatedAt])
         completedAt = try container.decodeFlexibleStringIfPresent(forKeys: [.completedAt])
         lastProgressAt = try container.decodeFlexibleStringIfPresent(forKeys: [.lastProgressAt])
     }
@@ -312,6 +317,7 @@ struct QuestDTO: Codable {
         try container.encodeIfPresent(recurringRule, forKey: .recurringRule)
         try container.encodeIfPresent(template, forKey: .template)
         try container.encodeIfPresent(createdAt, forKey: .createdAt)
+        try container.encodeIfPresent(updatedAt, forKey: .updatedAt)
         try container.encodeIfPresent(completedAt, forKey: .completedAt)
         try container.encodeIfPresent(lastProgressAt, forKey: .lastProgressAt)
     }
@@ -439,6 +445,7 @@ struct SystemStateDTO: Codable {
     let exportedAt: String?
     let quests: [QuestDTO]
     let legendLog: [LegendEntryDTO]
+    let orbits: [OrbitDTO]
 
     private enum CodingKeys: String, CodingKey {
         case type
@@ -449,14 +456,23 @@ struct SystemStateDTO: Codable {
         case legendLog
         case legendEntries
         case legend
+        case orbits
     }
 
-    init(type: String, version: Int?, exportedAt: String?, quests: [QuestDTO], legendLog: [LegendEntryDTO]) {
+    init(
+        type: String,
+        version: Int?,
+        exportedAt: String?,
+        quests: [QuestDTO],
+        legendLog: [LegendEntryDTO],
+        orbits: [OrbitDTO] = []
+    ) {
         self.type = type
         self.version = version
         self.exportedAt = exportedAt
         self.quests = quests
         self.legendLog = legendLog
+        self.orbits = orbits
     }
 
     init(from decoder: Decoder) throws {
@@ -467,6 +483,7 @@ struct SystemStateDTO: Codable {
         exportedAt = try container.decodeFlexibleStringIfPresent(forKeys: [.exportedAt])
         quests = try container.decodeFlexibleQuestArray(forKeys: [.quests, .questsData])
         legendLog = try container.decodeFlexibleLegendArrayIfPresent(forKeys: [.legendLog, .legendEntries, .legend]) ?? []
+        orbits = try container.decodeIfPresent([OrbitDTO].self, forKey: .orbits) ?? []
     }
 
     func encode(to encoder: Encoder) throws {
@@ -476,7 +493,22 @@ struct SystemStateDTO: Codable {
         try container.encodeIfPresent(exportedAt, forKey: .exportedAt)
         try container.encode(quests, forKey: .quests)
         try container.encode(legendLog, forKey: .legendLog)
+        try container.encode(orbits, forKey: .orbits)
     }
+}
+
+struct OrbitDTO: Codable {
+    let id: String?
+    let title: String
+    let targetAt: String?
+    let anchorType: String?
+    let state: String?
+    let note: String?
+    let createdAt: String?
+    let archivedAt: String?
+    let reminderMode: String?
+    let customReminderOffsets: [Int]?
+    let sourceEventIdentifier: String?
 }
 
 struct LegendEntryDTO: Codable {

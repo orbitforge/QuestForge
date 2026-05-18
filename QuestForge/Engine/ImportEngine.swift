@@ -335,6 +335,11 @@ final class ImportEngine {
         }
 
         questEngine.refreshScheduleStatus(for: existing)
+        if let updatedAt = dto.updatedAt.flatMap(DateHelpers.parseISO) {
+            existing.updatedAt = updatedAt
+        } else {
+            existing.touchUpdatedAt()
+        }
     }
     
     // ── Step 11: importQuestDefinitions ───────────
@@ -382,6 +387,7 @@ final class ImportEngine {
             // Warning: This wipes current state entirely
             try modelContext.delete(model: Quest.self)
             try modelContext.delete(model: LegendEntry.self)
+            try modelContext.delete(model: Orbit.self)
             
             // 1. Import Quests
             for questDTO in dto.quests {
@@ -404,6 +410,11 @@ final class ImportEngine {
                 }
 
                 QuestEngine(modelContext: modelContext).refreshScheduleStatus(for: newQuest)
+                if let updatedAt = questDTO.updatedAt.flatMap(DateHelpers.parseISO) {
+                    newQuest.updatedAt = updatedAt
+                } else {
+                    newQuest.updatedAt = newQuest.fallbackUpdatedAt
+                }
                 
                 modelContext.insert(newQuest)
             }
@@ -421,6 +432,24 @@ final class ImportEngine {
                     momentumBonusApplied: logDTO.momentumBonusApplied ?? false
                 )
                 modelContext.insert(entry)
+            }
+
+            for orbitDTO in dto.orbits {
+                let createdAt = orbitDTO.createdAt.flatMap(DateHelpers.parseISO) ?? .now
+                let orbit = Orbit(
+                    stableId: orbitDTO.id ?? UUID().uuidString,
+                    title: orbitDTO.title,
+                    targetAt: orbitDTO.targetAt.flatMap(DateHelpers.parseISO) ?? createdAt,
+                    anchorType: OrbitAnchorType(rawValue: orbitDTO.anchorType ?? "") ?? .hardEvent,
+                    state: OrbitState(rawValue: orbitDTO.state ?? "") ?? (orbitDTO.archivedAt == nil ? .active : .archived),
+                    note: orbitDTO.note ?? "",
+                    createdAt: createdAt,
+                    archivedAt: orbitDTO.archivedAt.flatMap(DateHelpers.parseISO),
+                    reminderMode: OrbitReminderMode(rawValue: orbitDTO.reminderMode ?? "") ?? .inheritGlobal,
+                    customReminderOffsets: orbitDTO.customReminderOffsets,
+                    sourceEventIdentifier: orbitDTO.sourceEventIdentifier
+                )
+                modelContext.insert(orbit)
             }
             
             try PersistenceEngine.saveIfNeeded(context: modelContext, operation: "import full state")

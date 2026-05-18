@@ -39,6 +39,9 @@ final class ExportEngine {
         
         let legendFetch = FetchDescriptor<LegendEntry>()
         let legendEntries = try modelContext.fetch(legendFetch)
+
+        let orbitFetch = FetchDescriptor<Orbit>(sortBy: [SortDescriptor(\Orbit.createdAt)])
+        let orbits = try modelContext.fetch(orbitFetch)
         
         let questDTOs = quests.map { q in
             QuestDTO(
@@ -64,6 +67,7 @@ final class ExportEngine {
                 recurringRule: q.recurringRule.flatMap { RecurrenceRuleDTO(type: $0.type.rawValue, interval: $0.interval, daysOfWeek: $0.daysOfWeek, dayOfMonth: $0.dayOfMonth) },
                 template: q.template,
                 createdAt: DateHelpers.formatISO(q.createdAt),
+                updatedAt: q.updatedAt.map(DateHelpers.formatISO),
                 completedAt: q.completedAt.flatMap { DateHelpers.formatISO($0) },
                 lastProgressAt: DateHelpers.formatISO(q.lastProgressAt)
             )
@@ -82,13 +86,30 @@ final class ExportEngine {
                 momentumBonusApplied: l.momentumBonusApplied
             )
         }
+
+        let orbitDTOs = orbits.map { orbit in
+            OrbitDTO(
+                id: orbit.stableId,
+                title: orbit.title,
+                targetAt: DateHelpers.formatISO(orbit.targetAt),
+                anchorType: orbit.anchorType.rawValue,
+                state: orbit.state.rawValue,
+                note: orbit.note,
+                createdAt: DateHelpers.formatISO(orbit.createdAt),
+                archivedAt: orbit.archivedAt.map(DateHelpers.formatISO),
+                reminderMode: orbit.reminderMode.rawValue,
+                customReminderOffsets: orbit.customReminderOffsets,
+                sourceEventIdentifier: orbit.sourceEventIdentifier
+            )
+        }
         
         let state = SystemStateDTO(
             type: "state",
-            version: 1,
+            version: 3,
             exportedAt: DateHelpers.formatISO(Date()),
             quests: questDTOs,
-            legendLog: legendDTOs
+            legendLog: legendDTOs,
+            orbits: orbitDTOs
         )
         
         let encoder = JSONEncoder()
