@@ -285,6 +285,9 @@ struct QuestCardView: View {
         Group {
             QuestTagChip(title: quest.category.isEmpty ? "Uncategorized" : quest.category, tint: QuestForgePalette.glow.opacity(0.22), foreground: QuestForgePalette.textPrimary)
             QuestDifficultyBadge(difficulty: quest.difficulty)
+            if let recurringRule = quest.recurringRule {
+                QuestRecurrenceBadge(rule: recurringRule)
+            }
         }
     }
 
@@ -540,6 +543,30 @@ struct QuestStatusBadge: View {
             return QuestForgePalette.warning
         case .retired, .snoozed:
             return QuestForgePalette.textMuted
+        }
+    }
+}
+
+struct QuestRecurrenceBadge: View {
+    let rule: RecurrenceRule
+
+    var body: some View {
+        QuestBadgeView(
+            title: badgeTitle,
+            tint: QuestForgePalette.gold,
+            systemImage: "repeat"
+        )
+        .accessibilityLabel(rule.summary)
+    }
+
+    private var badgeTitle: String {
+        switch rule.type {
+        case .daily:
+            return rule.normalizedInterval == 1 ? "Daily" : "Every \(rule.normalizedInterval)d"
+        case .weekly:
+            return rule.normalizedInterval == 1 ? "Weekly" : "Every \(rule.normalizedInterval)w"
+        case .monthly:
+            return rule.normalizedInterval == 1 ? "Monthly" : "Every \(rule.normalizedInterval)m"
         }
     }
 }

@@ -37,6 +37,118 @@ enum DueScheduleLogic {
     }
 }
 
+enum RecurrenceScheduleLogic {
+    static func nextOccurrence(
+        after dueDate: Date,
+        dueTimeMinutes: Int?,
+        rule: RecurrenceRule,
+        completionDate: Date = .now,
+        calendar: Calendar = .current
+    ) -> Date? {
+        let normalizedRule = normalized(rule)
+        let completionDay = calendar.startOfDay(for: completionDate)
+        var candidate = dueDate
+
+        for _ in 0..<366 {
+            guard let nextCandidate = nextScheduledDate(after: candidate, rule: normalizedRule, calendar: calendar) else {
+                return nil
+            }
+            candidate = nextCandidate
+
+            if calendar.startOfDay(for: candidate) > completionDay {
+                return DateHelpers.normalizedDateOnly(candidate)
+            }
+        }
+
+        return nil
+    }
+
+    private static func normalized(_ rule: RecurrenceRule) -> RecurrenceRule {
+        RecurrenceRule(
+            type: rule.type,
+            interval: max(rule.interval, 1),
+            daysOfWeek: rule.normalizedDaysOfWeek,
+            dayOfMonth: rule.dayOfMonth
+        )
+    }
+
+    private static func nextScheduledDate(
+        after dueDate: Date,
+        rule: RecurrenceRule,
+        calendar: Calendar
+    ) -> Date? {
+        switch rule.type {
+        case .daily:
+            return calendar.date(byAdding: .day, value: rule.normalizedInterval, to: dueDate)
+        case .weekly:
+            return nextWeeklyOccurrence(after: dueDate, rule: rule, calendar: calendar)
+        case .monthly:
+            return nextMonthlyOccurrence(after: dueDate, rule: rule, calendar: calendar)
+        }
+    }
+
+    private static func nextWeeklyOccurrence(
+        after dueDate: Date,
+        rule: RecurrenceRule,
+        calendar: Calendar
+    ) -> Date? {
+        guard let selectedDays = rule.normalizedDaysOfWeek else {
+            return calendar.date(byAdding: .day, value: rule.normalizedInterval * 7, to: dueDate)
+        }
+
+        guard let rawCurrentWeekStart = calendar.dateInterval(of: .weekOfYear, for: dueDate)?.start else {
+            return nil
+        }
+
+        let currentWeekStart = calendar.startOfDay(for: rawCurrentWeekStart)
+        let searchWindow = (rule.normalizedInterval * 7) + 7
+
+        for offset in 1...searchWindow {
+            guard let candidate = calendar.date(byAdding: .day, value: offset, to: dueDate),
+                  let candidateWeekStart = calendar.dateInterval(of: .weekOfYear, for: candidate)?.start else {
+                continue
+            }
+
+            let weekOffset = calendar.dateComponents(
+                [.weekOfYear],
+                from: currentWeekStart,
+                to: calendar.startOfDay(for: candidateWeekStart)
+            ).weekOfYear ?? 0
+
+            let weekdayIndex = zeroBasedWeekday(for: candidate, calendar: calendar)
+            if weekOffset % rule.normalizedInterval == 0 && selectedDays.contains(weekdayIndex) {
+                return candidate
+            }
+        }
+
+        return nil
+    }
+
+    private static func nextMonthlyOccurrence(
+        after dueDate: Date,
+        rule: RecurrenceRule,
+        calendar: Calendar
+    ) -> Date? {
+        let targetDay = rule.dayOfMonth ?? calendar.component(.day, from: dueDate)
+        guard let nextMonth = calendar.date(byAdding: .month, value: rule.normalizedInterval, to: dueDate) else {
+            return nil
+        }
+
+        var components = calendar.dateComponents([.year, .month], from: nextMonth)
+        let maxDay = calendar.range(of: .day, in: .month, for: nextMonth)?.count ?? targetDay
+        components.day = min(max(targetDay, 1), maxDay)
+        components.hour = 12
+        components.minute = 0
+        components.second = 0
+        return calendar.date(from: components)
+    }
+
+    private static func zeroBasedWeekday(for date: Date, calendar: Calendar) -> Int {
+        let weekday = calendar.component(.weekday, from: date)
+        return (weekday + 6) % 7
+    }
+}
+
 struct DueScheduleFormState {
     let dueDate: Date
     let dueTime: Date
@@ -196,6 +308,45 @@ enum DueScheduleScenarioSuite {
         let formState = DueScheduleFormState(quest: quest)
         expect(formState.hasDueTime && DateHelpers.timeMinutes(for: formState.dueTime) == (8 * 60 + 15), "edit UI preserving imported timed values")
         passingScenarios.append("edit UI preserving imported timed values")
+
+        let recurringDaily = RecurrenceScheduleLogic.nextOccurrence(
+            after: DateHelpers.normalizedDateOnly(now),
+            dueTimeMinutes: nil,
+            rule: RecurrenceRule(type: .daily, interval: 1),
+            completionDate: now
+        )
+        expect(
+            Calendar.current.isDate(recurringDaily ?? now, inSameDayAs: tomorrow),
+            "daily recurrence advances to tomorrow"
+        )
+        passingScenarios.append("daily recurrence advances to tomorrow")
+
+        let weeklyBase = DateHelpers.parseYYYYMMDD("2030-05-06") ?? now // Monday
+        let recurringWeekly = RecurrenceScheduleLogic.nextOccurrence(
+            after: weeklyBase,
+            dueTimeMinutes: nil,
+            rule: RecurrenceRule(type: .weekly, interval: 1, daysOfWeek: [1, 3]),
+            completionDate: weeklyBase
+        )
+        let expectedWednesday = Calendar.current.date(byAdding: .day, value: 2, to: weeklyBase) ?? weeklyBase
+        expect(
+            Calendar.current.isDate(recurringWeekly ?? now, inSameDayAs: expectedWednesday),
+            "weekly recurrence respects selected weekdays"
+        )
+        passingScenarios.append("weekly recurrence respects selected weekdays")
+
+        let monthlyBase = DateHelpers.parseYYYYMMDD("2030-01-31") ?? now
+        let recurringMonthly = RecurrenceScheduleLogic.nextOccurrence(
+            after: monthlyBase,
+            dueTimeMinutes: nil,
+            rule: RecurrenceRule(type: .monthly, interval: 1),
+            completionDate: monthlyBase
+        )
+        expect(
+            Calendar.current.component(.day, from: recurringMonthly ?? now) == 28,
+            "monthly recurrence clamps short months"
+        )
+        passingScenarios.append("monthly recurrence clamps short months")
 
         return passingScenarios
     }

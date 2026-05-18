@@ -20,7 +20,8 @@ final class QuestEngine {
         priority: Priority = .medium,
         dueDate: Date? = nil,
         dueTimeMinutes: Int? = nil,
-        objectives: [Objective] = []
+        objectives: [Objective] = [],
+        recurringRule: RecurrenceRule? = nil
     ) -> Quest {
         let normalizedDueSchedule = DateHelpers.normalizedDueSchedule(date: dueDate, timeMinutes: dueTimeMinutes)
         let quest = Quest(
@@ -31,10 +32,12 @@ final class QuestEngine {
             objectives: objectives,
             dueDate: normalizedDueSchedule?.date,
             dueTimeMinutes: normalizedDueSchedule?.timeMinutes,
-            priority: priority
+            priority: priority,
+            recurringRule: recurringRule
         )
         // Ensure priority is set correctly (constructor defaults)
         quest.priority = priority
+        quest.recurrenceProcessed = false
         refreshScheduleStatus(for: quest)
         
         modelContext.insert(quest)
@@ -97,34 +100,29 @@ final class QuestEngine {
     
     func completeQuest(quest: Quest) {
         guard quest.status != .completed else { return }
-        
-        // 1. Mark status
-        quest.status = .completed
-        quest.completedAt = .now
-        quest.lastProgressAt = .now
-        
-        // 2. Calculate XP
+
+        let completionDate = Date()
         let xpTotal = calculateXP(quest: quest)
-        
-        // 3. Log to Legend
+
         let entry = LegendEntry(
             questStableId: quest.stableId,
             title: quest.title,
             category: quest.category,
             difficultyTier: quest.difficultyTier,
             xpEarned: xpTotal,
-            completedAt: .now,
+            completedAt: completionDate,
             momentumBonusApplied: false // Momentum deferred to Phase 6
         )
         modelContext.insert(entry)
-        
-        saveQuest(quest)
-        
-        // 4. Handle Recurrence (Step 29 - Deferred to Phase 6, but stubbed)
-        if !quest.recurrenceProcessed && quest.recurringRule != nil {
-            // Note: In Phase 1, we just mark it processed. 
-            // Real spawning logic comes later.
-            quest.recurrenceProcessed = true
+
+        if applyRecurringCompletion(to: quest, completionDate: completionDate) {
+            saveQuest(quest)
+        } else {
+            quest.status = .completed
+            quest.completedAt = completionDate
+            quest.lastProgressAt = completionDate
+            quest.recurrenceProcessed = false
+            saveQuest(quest)
         }
     }
     
@@ -220,5 +218,28 @@ final class QuestEngine {
             dueTimeMinutes: quest.dueTimeMinutes,
             now: now
         )
+    }
+
+    private func applyRecurringCompletion(to quest: Quest, completionDate: Date) -> Bool {
+        guard let recurringRule = quest.recurringRule,
+              let dueDate = quest.dueDate,
+              let nextDueDate = RecurrenceScheduleLogic.nextOccurrence(
+                after: dueDate,
+                dueTimeMinutes: quest.dueTimeMinutes,
+                rule: recurringRule,
+                completionDate: completionDate
+              ) else {
+            return false
+        }
+
+        quest.dueDate = nextDueDate
+        quest.completedAt = nil
+        quest.status = .active
+        quest.lastProgressAt = completionDate
+        quest.decodedObjectives = quest.decodedObjectives.map {
+            Objective(id: $0.id, text: $0.text, completed: false)
+        }
+        quest.recurrenceProcessed = false
+        return true
     }
 }

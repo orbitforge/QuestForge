@@ -52,8 +52,21 @@ enum SnoozeType: String, Codable, CaseIterable {
     }
 }
 
-enum RecurrenceType: String, Codable {
+enum RecurrenceType: String, Codable, CaseIterable, Identifiable {
     case daily, weekly, monthly
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .daily:
+            return "Daily"
+        case .weekly:
+            return "Weekly"
+        case .monthly:
+            return "Monthly"
+        }
+    }
 }
 
 enum DifficultyTier: Int, Codable, CaseIterable {

@@ -49,6 +49,12 @@ struct QuestDetailView: View {
                                 .font(QuestForgeTypography.meta(using: appearance))
                                 .foregroundStyle(quest.status == .overdue ? QuestForgePalette.danger : QuestForgePalette.textSecondary)
                         }
+
+                        if let recurringRule = quest.recurringRule {
+                            Label(recurringRule.summary, systemImage: "repeat")
+                                .font(QuestForgeTypography.meta(using: appearance))
+                                .foregroundStyle(QuestForgePalette.gold)
+                        }
                     }
                     .padding(appearance.spacing(QuestForgeSpacing.large))
                     .questForgeCardStyle()
@@ -82,6 +88,9 @@ struct QuestDetailView: View {
                         DetailRow(label: "Last Progress", value: quest.lastProgressAt.formatted())
                         if let completed = quest.completedAt {
                             DetailRow(label: "Completed", value: completed.formatted())
+                        }
+                        if let recurringRule = quest.recurringRule {
+                            DetailRow(label: "Repeats", value: recurringRule.summary)
                         }
                         DetailRow(label: "XP Value", value: "\(QuestEngine(modelContext: modelContext).calculateXP(quest: quest)) XP")
                     }

@@ -19,6 +19,12 @@ struct QuestFormView: View {
     @State private var hasDueDate: Bool = false
     @State private var hasDueTime: Bool = false
     @State private var objectives: [Objective] = []
+    @State private var isRecurring: Bool = false
+    @State private var recurrenceType: RecurrenceType = .daily
+    @State private var recurrenceInterval: Int = 1
+    @State private var recurrenceDaysOfWeek: Set<Int> = []
+    @State private var recurrenceDayOfMonth: Int = 1
+    @State private var validationMessage: String?
     
     init(quest: Quest? = nil) {
         self.quest = quest
@@ -33,6 +39,11 @@ struct QuestFormView: View {
         _hasDueDate = State(initialValue: formState.hasDueDate)
         _hasDueTime = State(initialValue: formState.hasDueTime)
         _objectives = State(initialValue: quest?.decodedObjectives ?? [])
+        _isRecurring = State(initialValue: quest?.recurringRule != nil)
+        _recurrenceType = State(initialValue: quest?.recurringRule?.type ?? .daily)
+        _recurrenceInterval = State(initialValue: max(quest?.recurringRule?.interval ?? 1, 1))
+        _recurrenceDaysOfWeek = State(initialValue: Set(quest?.recurringRule?.normalizedDaysOfWeek ?? []))
+        _recurrenceDayOfMonth = State(initialValue: quest?.recurringRule?.dayOfMonth ?? Calendar.current.component(.day, from: formState.dueDate))
     }
     
     var body: some View {
@@ -67,6 +78,59 @@ struct QuestFormView: View {
                         }
                     }
                 }
+
+                Section("Recurrence") {
+                    Toggle("Repeats", isOn: $isRecurring)
+
+                    if isRecurring {
+                        Picker("Frequency", selection: $recurrenceType) {
+                            ForEach(RecurrenceType.allCases) { type in
+                                Text(type.label).tag(type)
+                            }
+                        }
+
+                        Stepper(value: $recurrenceInterval, in: 1...31) {
+                            Text(intervalLabel)
+                        }
+
+                        if recurrenceType == .weekly {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Repeat On")
+                                    .font(.subheadline.weight(.medium))
+
+                                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+                                    ForEach(weekdayOptions, id: \.value) { weekday in
+                                        Button {
+                                            toggleRecurringWeekday(weekday.value)
+                                        } label: {
+                                            Text(weekday.label)
+                                                .frame(maxWidth: .infinity)
+                                        }
+                                        .buttonStyle(.borderedProminent)
+                                        .tint(recurrenceDaysOfWeek.contains(weekday.value) ? .accentColor : .secondary.opacity(0.35))
+                                    }
+                                }
+
+                                Text("If no day is selected, the quest repeats on its due weekday.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.vertical, 4)
+                        }
+
+                        if recurrenceType == .monthly {
+                            Stepper(value: $recurrenceDayOfMonth, in: 1...31) {
+                                Text("Repeat on day \(recurrenceDayOfMonth) of the month")
+                            }
+                        }
+
+                        if !hasDueDate {
+                            Text("Recurring quests need a due date so the next occurrence can be computed.")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                        }
+                    }
+                }
                 
                 Section("Objectives") {
                     ForEach($objectives) { $objective in
@@ -95,10 +159,41 @@ struct QuestFormView: View {
                 }
             }
         }
+        .alert("Quest Form", isPresented: .constant(validationMessage != nil), actions: {
+            Button("OK") { validationMessage = nil }
+        }, message: {
+            Text(validationMessage ?? "")
+        })
+        .onChange(of: isRecurring) { _, newValue in
+            guard newValue else { return }
+            if !hasDueDate {
+                hasDueDate = true
+            }
+            if recurrenceType == .weekly && recurrenceDaysOfWeek.isEmpty {
+                recurrenceDaysOfWeek = [defaultWeeklySelection]
+            }
+            if recurrenceType == .monthly && recurrenceDayOfMonth < 1 {
+                recurrenceDayOfMonth = Calendar.current.component(.day, from: dueDate)
+            }
+        }
+        .onChange(of: recurrenceType) { _, newValue in
+            if newValue == .weekly && recurrenceDaysOfWeek.isEmpty {
+                recurrenceDaysOfWeek = [defaultWeeklySelection]
+            }
+            if newValue == .monthly {
+                recurrenceDayOfMonth = min(max(recurrenceDayOfMonth, 1), 31)
+            }
+        }
     }
     
     private func save() {
+        guard !isRecurring || hasDueDate else {
+            validationMessage = "Recurring quests need a due date."
+            return
+        }
+
         let engine = QuestEngine(modelContext: modelContext)
+        let recurringRule = makeRecurringRule()
         
         if let quest = quest {
             // Edit
@@ -110,6 +205,8 @@ struct QuestFormView: View {
             quest.dueDate = hasDueDate ? dueDate : nil
             quest.dueTimeMinutes = hasDueDate && hasDueTime ? DateHelpers.timeMinutes(for: dueTime) : nil
             quest.decodedObjectives = objectives
+            quest.recurringRule = recurringRule
+            quest.recurrenceProcessed = false
             engine.saveQuest(quest)
         } else {
             // Create
@@ -121,10 +218,55 @@ struct QuestFormView: View {
                 priority: priority,
                 dueDate: hasDueDate ? dueDate : nil,
                 dueTimeMinutes: hasDueDate && hasDueTime ? DateHelpers.timeMinutes(for: dueTime) : nil,
-                objectives: objectives
+                objectives: objectives,
+                recurringRule: recurringRule
             )
         }
         
         dismiss()
+    }
+
+    private var intervalLabel: String {
+        let frequency: String
+        switch recurrenceType {
+        case .daily:
+            frequency = recurrenceInterval == 1 ? "day" : "days"
+        case .weekly:
+            frequency = recurrenceInterval == 1 ? "week" : "weeks"
+        case .monthly:
+            frequency = recurrenceInterval == 1 ? "month" : "months"
+        }
+        return "Every \(recurrenceInterval) \(frequency)"
+    }
+
+    private var weekdayOptions: [(value: Int, label: String)] {
+        Calendar.current.shortWeekdaySymbols.enumerated().map { ($0.offset, $0.element) }
+    }
+
+    private var defaultWeeklySelection: Int {
+        let weekday = Calendar.current.component(.weekday, from: dueDate)
+        return (weekday + 6) % 7
+    }
+
+    private func toggleRecurringWeekday(_ day: Int) {
+        if recurrenceDaysOfWeek.contains(day) {
+            recurrenceDaysOfWeek.remove(day)
+        } else {
+            recurrenceDaysOfWeek.insert(day)
+        }
+    }
+
+    private func makeRecurringRule() -> RecurrenceRule? {
+        guard isRecurring else { return nil }
+
+        let daysOfWeek = recurrenceType == .weekly ? Array(recurrenceDaysOfWeek).sorted() : nil
+        let dayOfMonth = recurrenceType == .monthly ? recurrenceDayOfMonth : nil
+
+        return RecurrenceRule(
+            type: recurrenceType,
+            interval: max(recurrenceInterval, 1),
+            daysOfWeek: daysOfWeek,
+            dayOfMonth: dayOfMonth
+        )
     }
 }
