@@ -53,6 +53,7 @@ final class OrbitEngine {
 
         do {
             try PersistenceEngine.saveIfNeeded(context: modelContext, operation: "create orbit")
+            OrbitAlertCoordinator.shared.refreshSoon(modelContext: modelContext)
             return orbit
         } catch {
             PersistenceEngine.rollback(context: modelContext, operation: "create orbit", error: error)
@@ -78,6 +79,7 @@ final class OrbitEngine {
 
         do {
             try PersistenceEngine.saveIfNeeded(context: modelContext, operation: "save orbit")
+            OrbitAlertCoordinator.shared.refreshSoon(modelContext: modelContext)
         } catch {
             PersistenceEngine.rollback(context: modelContext, operation: "save orbit", error: error)
         }
@@ -92,6 +94,7 @@ final class OrbitEngine {
 
         do {
             try PersistenceEngine.saveIfNeeded(context: modelContext, operation: "archive orbit")
+            OrbitAlertCoordinator.shared.refreshSoon(modelContext: modelContext)
         } catch {
             PersistenceEngine.rollback(context: modelContext, operation: "archive orbit", error: error)
         }
@@ -102,6 +105,7 @@ final class OrbitEngine {
 
         do {
             try PersistenceEngine.saveIfNeeded(context: modelContext, operation: "send orbit to pending")
+            OrbitAlertCoordinator.shared.refreshSoon(modelContext: modelContext)
         } catch {
             PersistenceEngine.rollback(context: modelContext, operation: "send orbit to pending", error: error)
         }
@@ -126,6 +130,7 @@ final class OrbitEngine {
 
         do {
             try PersistenceEngine.saveIfNeeded(context: modelContext, operation: "activate orbit")
+            OrbitAlertCoordinator.shared.refreshSoon(modelContext: modelContext)
         } catch {
             PersistenceEngine.rollback(context: modelContext, operation: "activate orbit", error: error)
         }
@@ -139,6 +144,7 @@ final class OrbitEngine {
 
         do {
             try PersistenceEngine.saveIfNeeded(context: modelContext, operation: "assign quest to orbit")
+            OrbitAlertCoordinator.shared.refreshSoon(modelContext: modelContext)
         } catch {
             PersistenceEngine.rollback(context: modelContext, operation: "assign quest to orbit", error: error)
         }
@@ -168,3 +174,15 @@ final class OrbitEngine {
 
         do {
             try PersistenceEngine.saveIfNeeded(context: modelContext, operation: operation)
+            OrbitAlertCoordinator.shared.refreshSoon(modelContext: modelContext)
+        } catch {
+            PersistenceEngine.rollback(context: modelContext, operation: operation, error: error)
+        }
+    }
+
+    private func applyState(_ state: OrbitState, toAllActiveOrbitsExcluding orbit: Orbit?) {
+        sortedOrbits()
+            .filter { $0.isActive && $0.stableId != orbit?.stableId }
+            .forEach { $0.state = state }
+    }
+}

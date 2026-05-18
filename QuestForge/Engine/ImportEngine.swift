@@ -369,6 +369,7 @@ final class ImportEngine {
             }
 
             try PersistenceEngine.saveIfNeeded(context: modelContext, operation: "import quest definitions")
+            OrbitAlertCoordinator.shared.refreshSoon(modelContext: modelContext)
             return QuestImportReport(
                 importedCount: dtos.count,
                 insertedCount: insertedCount,
@@ -459,6 +460,7 @@ final class ImportEngine {
             }
             
             try PersistenceEngine.saveIfNeeded(context: modelContext, operation: "import full state")
+            OrbitAlertCoordinator.shared.refreshSoon(modelContext: modelContext)
             return FullStateImportReport(
                 questCount: dto.quests.count,
                 legendEntryCount: dto.legendLog.count

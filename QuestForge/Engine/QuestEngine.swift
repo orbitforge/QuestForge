@@ -43,6 +43,7 @@ final class QuestEngine {
         modelContext.insert(quest)
         do {
             try PersistenceEngine.saveIfNeeded(context: modelContext, operation: "create quest")
+            OrbitAlertCoordinator.shared.refreshSoon(modelContext: modelContext)
         } catch {}
         return quest
     }
@@ -58,6 +59,7 @@ final class QuestEngine {
         quest.lastProgressAt = .now
         do {
             try PersistenceEngine.saveIfNeeded(context: modelContext, operation: "save quest")
+            OrbitAlertCoordinator.shared.refreshSoon(modelContext: modelContext)
         } catch {}
     }
     
@@ -65,6 +67,7 @@ final class QuestEngine {
         modelContext.delete(quest)
         do {
             try PersistenceEngine.saveIfNeeded(context: modelContext, operation: "delete quest")
+            OrbitAlertCoordinator.shared.refreshSoon(modelContext: modelContext)
         } catch {
             PersistenceEngine.rollback(context: modelContext, operation: "delete quest", error: error)
         }
@@ -73,17 +76,35 @@ final class QuestEngine {
     // ── Step 16: Toggle Objective & Auto-complete ───
     
     func toggleObjective(quest: Quest, objectiveId: String) {
+        let currentState = quest.decodedObjectives.first(where: { $0.id == objectiveId })?.completed ?? false
+        _ = setObjectiveCompletion(quest: quest, objectiveId: objectiveId, isCompleted: !currentState)
+    }
+
+    @discardableResult
+    func setObjectiveCompletion(quest: Quest, objectiveId: String, isCompleted: Bool) -> Bool {
         var objs = quest.decodedObjectives
-        if let index = objs.firstIndex(where: { $0.id == objectiveId }) {
-            objs[index].completed.toggle()
-            quest.decodedObjectives = objs
-            quest.lastProgressAt = .now
-            
-            // Check for auto-completion
+        guard let index = objs.firstIndex(where: { $0.id == objectiveId }) else {
+            return false
+        }
+
+        guard objs[index].completed != isCompleted else {
+            return true
+        }
+
+        let now = Date()
+        objs[index].completed = isCompleted
+        quest.decodedObjectives = objs
+        quest.lastProgressAt = now
+        quest.touchUpdatedAt(now)
+
+        if isCompleted {
             checkAutoCompletion(quest: quest)
-            
+        } else {
+            reopenQuestIfNeeded(quest: quest)
             saveQuest(quest)
         }
+
+        return true
     }
     
     private func checkAutoCompletion(quest: Quest) {
@@ -94,6 +115,12 @@ final class QuestEngine {
                 completeQuest(quest: quest)
             }
         }
+    }
+
+    private func reopenQuestIfNeeded(quest: Quest) {
+        guard quest.status == .completed else { return }
+        quest.completedAt = nil
+        quest.status = isOverdue(quest: quest) ? .overdue : .active
     }
     
     // ── Step 17: Complete Quest Logic ────────────────
@@ -180,6 +207,7 @@ final class QuestEngine {
             }
             do {
                 try PersistenceEngine.saveIfNeeded(context: modelContext, operation: "expire snoozed quests")
+                OrbitAlertCoordinator.shared.refreshSoon(modelContext: modelContext)
             } catch {
                 PersistenceEngine.rollback(context: modelContext, operation: "expire snoozed quests", error: error)
             }
@@ -200,6 +228,7 @@ final class QuestEngine {
             }
             do {
                 try PersistenceEngine.saveIfNeeded(context: modelContext, operation: "mark overdue quests")
+                OrbitAlertCoordinator.shared.refreshSoon(modelContext: modelContext)
             } catch {
                 PersistenceEngine.rollback(context: modelContext, operation: "mark overdue quests", error: error)
             }
