@@ -9,7 +9,16 @@ struct QuestForgeApp: App {
     
     init() {
         do {
-            container = try ModelContainer(for: Quest.self, LegendEntry.self)
+            let schema = Schema([
+                Quest.self,
+                LegendEntry.self
+            ])
+            let configuration = ModelConfiguration(
+                schema: schema,
+                isStoredInMemoryOnly: false,
+                cloudKitDatabase: .none
+            )
+            container = try ModelContainer(for: schema, configurations: [configuration])
         } catch {
             fatalError("Could not initialize ModelContainer: \(error.localizedDescription)")
         }
