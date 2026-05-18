@@ -21,6 +21,7 @@ final class Quest {
     var dueDate: Date?
     var dueTimeMinutesRaw: Int?
     var hasDueTimeRaw: Bool?
+    var orbitStableId: String?
     var overdueThresholdDays: Int?
     var overdueEscalationDays: Int?
     var urgencyRaw: String
@@ -31,6 +32,7 @@ final class Quest {
     
     var template: String?
     var createdAt: Date
+    var updatedAt: Date?
     var completedAt: Date?
     var lastProgressAt: Date
     var recurrenceProcessed: Bool
@@ -50,6 +52,7 @@ final class Quest {
         dueDate: Date? = nil,
         dueTimeMinutes: Int? = nil,
         hasDueTime: Bool = false,
+        orbitStableId: String? = nil,
         overdueThresholdDays: Int? = nil,
         overdueEscalationDays: Int? = nil,
         urgency: Urgency = .low,
@@ -60,6 +63,7 @@ final class Quest {
         recurringRule: RecurrenceRule? = nil,
         template: String? = nil,
         createdAt: Date = .now,
+        updatedAt: Date? = nil,
         completedAt: Date? = nil,
         lastProgressAt: Date = .now,
         recurrenceProcessed: Bool = false
@@ -82,6 +86,7 @@ final class Quest {
         self.dueDate = dueDate
         self.dueTimeMinutesRaw = dueTimeMinutes
         self.hasDueTimeRaw = dueTimeMinutes != nil ? true : hasDueTime
+        self.orbitStableId = orbitStableId
         self.overdueThresholdDays = overdueThresholdDays
         self.overdueEscalationDays = overdueEscalationDays
         self.urgencyRaw = urgency.rawValue
@@ -92,9 +97,34 @@ final class Quest {
         
         self.template = template
         self.createdAt = createdAt
+        self.updatedAt = updatedAt ?? Self.fallbackUpdatedAt(
+            createdAt: createdAt,
+            completedAt: completedAt,
+            lastProgressAt: lastProgressAt
+        )
         self.completedAt = completedAt
         self.lastProgressAt = lastProgressAt
         self.recurrenceProcessed = recurrenceProcessed
+    }
+
+    func touchUpdatedAt(_ date: Date = .now) {
+        updatedAt = date
+    }
+
+    var fallbackUpdatedAt: Date {
+        Self.fallbackUpdatedAt(
+            createdAt: createdAt,
+            completedAt: completedAt,
+            lastProgressAt: lastProgressAt
+        )
+    }
+
+    static func fallbackUpdatedAt(
+        createdAt: Date,
+        completedAt: Date?,
+        lastProgressAt: Date
+    ) -> Date {
+        [lastProgressAt, completedAt, createdAt].compactMap { $0 }.max() ?? createdAt
     }
     
     // ── Computed Properties (Step 7) ────────────────

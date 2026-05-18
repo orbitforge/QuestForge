@@ -84,3 +84,54 @@ enum DifficultyTier: Int, Codable, CaseIterable {
         }
     }
 }
+
+enum OrbitAnchorType: String, Codable, CaseIterable, Identifiable {
+    case hardEvent = "hard-event"
+    case softBoundary = "soft-boundary"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .hardEvent:
+            return "Hard Event"
+        case .softBoundary:
+            return "Soft Boundary"
+        }
+    }
+}
+
+enum OrbitReminderMode: String, Codable, CaseIterable, Identifiable {
+    case inheritGlobal = "inherit-global"
+    case custom = "custom"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .inheritGlobal:
+            return "Use Global Defaults"
+        case .custom:
+            return "Custom Reminders"
+        }
+    }
+}
+
+enum OrbitState: String, Codable, CaseIterable, Identifiable {
+    case pending
+    case active
+    case archived
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .pending:
+            return "Pending"
+        case .active:
+            return "Active"
+        case .archived:
+            return "Archived"
+        }
+    }
+}

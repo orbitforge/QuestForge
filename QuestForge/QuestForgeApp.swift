@@ -11,7 +11,8 @@ struct QuestForgeApp: App {
         do {
             let schema = Schema([
                 Quest.self,
-                LegendEntry.self
+                LegendEntry.self,
+                Orbit.self
             ])
             let configuration = ModelConfiguration(
                 schema: schema,
