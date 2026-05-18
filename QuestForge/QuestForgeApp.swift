@@ -65,7 +65,7 @@ struct MainTabView: View {
             
             BacklogView()
                 .tabItem {
-                    Label("Backlog", systemImage: "archivebox.fill")
+                    Label("Staging", systemImage: "archivebox.fill")
                 }
             
             LegendLogView()

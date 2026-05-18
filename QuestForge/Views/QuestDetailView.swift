@@ -14,22 +14,27 @@ struct QuestDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: appearance.spacing(QuestForgeSpacing.large)) {
                     VStack(alignment: .leading, spacing: appearance.spacing(QuestForgeSpacing.medium)) {
-                        HStack(alignment: .top) {
-                            Text(quest.title)
-                                .font(QuestForgeTypography.hero(using: appearance))
-                                .foregroundStyle(QuestForgePalette.textPrimary)
-                            Spacer()
-                            QuestPriorityBadge(priority: quest.priority)
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .top) {
+                                detailTitle
+                                Spacer()
+                                QuestPriorityBadge(priority: quest.priority)
+                            }
+
+                            VStack(alignment: .leading, spacing: appearance.spacing(QuestForgeSpacing.small)) {
+                                detailTitle
+                                QuestPriorityBadge(priority: quest.priority)
+                            }
                         }
 
-                        HStack(spacing: appearance.spacing(QuestForgeSpacing.xSmall)) {
-                            QuestTagChip(
-                                title: quest.category.isEmpty ? "Uncategorized" : quest.category,
-                                tint: QuestForgePalette.glow.opacity(0.22),
-                                foreground: QuestForgePalette.textPrimary
-                            )
-                            QuestDifficultyBadge(difficulty: quest.difficulty)
-                            QuestStatusBadge(status: quest.status)
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: appearance.spacing(QuestForgeSpacing.xSmall)) {
+                                detailBadges
+                            }
+
+                            VStack(alignment: .leading, spacing: appearance.spacing(QuestForgeSpacing.xSmall)) {
+                                detailBadges
+                            }
                         }
 
                         if let due = quest.dueAt ?? quest.dueDate {
@@ -82,32 +87,22 @@ struct QuestDetailView: View {
                     .padding(appearance.spacing(QuestForgeSpacing.large))
                     .questForgeCardStyle()
 
-                    HStack(spacing: appearance.spacing(QuestForgeSpacing.medium)) {
-                        Button {
-                            QuestEngine(modelContext: modelContext).retireQuest(quest: quest)
-                        } label: {
-                            Label("Retire", systemImage: "archivebox")
-                                .frame(maxWidth: .infinity)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: appearance.spacing(QuestForgeSpacing.medium)) {
+                            destructiveActions
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.orange)
 
-                        Button(role: .destructive) {
-                            QuestEngine(modelContext: modelContext).deleteQuest(quest)
-                        } label: {
-                            Label("Delete", systemImage: "trash")
-                                .frame(maxWidth: .infinity)
+                        VStack(spacing: appearance.spacing(QuestForgeSpacing.small)) {
+                            destructiveActions
                         }
-                        .buttonStyle(.bordered)
                     }
                 }
                 .padding(.horizontal, appearance.spacing(QuestForgeSpacing.medium))
                 .padding(.vertical, appearance.spacing(QuestForgeSpacing.large))
             }
         }
-        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
+            ToolbarItem(placement: .primaryAction) {
                 Button("Edit") {
                     showingEditSheet = true
                 }
@@ -115,6 +110,47 @@ struct QuestDetailView: View {
         }
         .sheet(isPresented: $showingEditSheet) {
             QuestFormView(quest: quest)
+        }
+    }
+
+    private var detailTitle: some View {
+        Text(quest.title)
+            .font(QuestForgeTypography.hero(using: appearance))
+            .foregroundStyle(QuestForgePalette.textPrimary)
+            .lineLimit(3)
+            .minimumScaleFactor(0.82)
+    }
+
+    private var detailBadges: some View {
+        Group {
+            QuestTagChip(
+                title: quest.category.isEmpty ? "Uncategorized" : quest.category,
+                tint: QuestForgePalette.glow.opacity(0.22),
+                foreground: QuestForgePalette.textPrimary
+            )
+            QuestDifficultyBadge(difficulty: quest.difficulty)
+            QuestStatusBadge(status: quest.status)
+        }
+    }
+
+    private var destructiveActions: some View {
+        Group {
+            Button {
+                QuestEngine(modelContext: modelContext).retireQuest(quest: quest)
+            } label: {
+                Label("Retire", systemImage: "archivebox")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.orange)
+
+            Button(role: .destructive) {
+                QuestEngine(modelContext: modelContext).deleteQuest(quest)
+            } label: {
+                Label("Delete", systemImage: "trash")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
         }
     }
 }
@@ -159,14 +195,27 @@ struct DetailRow: View {
     let value: String
 
     var body: some View {
-        HStack {
-            Text(label)
-                .foregroundStyle(QuestForgePalette.textSecondary)
-            Spacer()
-            Text(value)
-                .bold()
-                .foregroundStyle(QuestForgePalette.textPrimary)
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                Text(label)
+                    .foregroundStyle(QuestForgePalette.textSecondary)
+                Spacer()
+                detailValue
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label)
+                    .foregroundStyle(QuestForgePalette.textSecondary)
+                detailValue
+            }
         }
         .font(QuestForgeTypography.meta(using: appearance))
+    }
+
+    private var detailValue: some View {
+        Text(value)
+            .bold()
+            .foregroundStyle(QuestForgePalette.textPrimary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

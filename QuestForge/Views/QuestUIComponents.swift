@@ -8,40 +8,70 @@ struct QuestHeaderView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: appearance.spacing(QuestForgeSpacing.medium)) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: appearance.spacing(QuestForgeSpacing.xSmall)) {
-                    Text("QuestForge")
-                        .font(QuestForgeTypography.meta(using: appearance))
-                        .foregroundStyle(QuestForgePalette.gold)
-                        .textCase(.uppercase)
-                    Text("Active Campaign")
-                        .font(QuestForgeTypography.hero(using: appearance))
-                        .foregroundStyle(QuestForgePalette.textPrimary)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top) {
+                    questTitle
+
+                    Spacer()
+
+                    dailyXPBadge(alignment: .trailing)
                 }
 
-                Spacer()
+                VStack(alignment: .leading, spacing: appearance.spacing(QuestForgeSpacing.small)) {
+                    questTitle
 
-                VStack(alignment: .trailing, spacing: 4) {
-                    Text("Daily XP")
-                        .font(QuestForgeTypography.meta(using: appearance))
-                        .foregroundStyle(QuestForgePalette.textMuted)
-                    Text("\(dailyXP)")
-                        .font(.system(.title2, design: appearance.fontPreset.design, weight: .black))
-                        .foregroundStyle(QuestForgePalette.gold)
+                    dailyXPBadge(alignment: .leading)
                 }
             }
 
-            HStack(spacing: appearance.spacing(QuestForgeSpacing.small)) {
-                QuestBadgeView(title: "\(activeCount) Active", tint: QuestForgePalette.accent, systemImage: "sparkles")
-                if overdueCount > 0 {
-                    QuestBadgeView(title: "\(overdueCount) Overdue", tint: QuestForgePalette.danger, systemImage: "flame.fill")
-                } else {
-                    QuestBadgeView(title: "On Track", tint: QuestForgePalette.glow, systemImage: "shield.lefthalf.filled")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: appearance.spacing(QuestForgeSpacing.small)) {
+                    questBadges
+                }
+
+                VStack(alignment: .leading, spacing: appearance.spacing(QuestForgeSpacing.xSmall)) {
+                    questBadges
                 }
             }
         }
         .padding(appearance.spacing(QuestForgeSpacing.large))
         .questForgeCardStyle()
+    }
+
+    private var questTitle: some View {
+        VStack(alignment: .leading, spacing: appearance.spacing(QuestForgeSpacing.xSmall)) {
+            Text("QuestForge")
+                .font(QuestForgeTypography.meta(using: appearance))
+                .foregroundStyle(QuestForgePalette.gold)
+                .textCase(.uppercase)
+            Text("Active Campaign")
+                .font(QuestForgeTypography.hero(using: appearance))
+                .foregroundStyle(QuestForgePalette.textPrimary)
+                .lineLimit(2)
+                .minimumScaleFactor(0.82)
+        }
+    }
+
+    private var questBadges: some View {
+        Group {
+            QuestBadgeView(title: "\(activeCount) Active", tint: QuestForgePalette.accent, systemImage: "sparkles")
+            if overdueCount > 0 {
+                QuestBadgeView(title: "\(overdueCount) Overdue", tint: QuestForgePalette.danger, systemImage: "flame.fill")
+            } else {
+                QuestBadgeView(title: "On Track", tint: QuestForgePalette.glow, systemImage: "shield.lefthalf.filled")
+            }
+        }
+    }
+
+    private func dailyXPBadge(alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 4) {
+            Text("Daily XP")
+                .font(QuestForgeTypography.meta(using: appearance))
+                .foregroundStyle(QuestForgePalette.textMuted)
+            Text("\(dailyXP)")
+                .font(.system(.title2, design: appearance.fontPreset.design, weight: .black))
+                .foregroundStyle(QuestForgePalette.gold)
+        }
     }
 }
 
@@ -52,25 +82,41 @@ struct QuestSectionHeaderView: View {
     let accent: Color
 
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(QuestForgeTypography.title(using: appearance))
-                    .foregroundStyle(QuestForgePalette.textPrimary)
-                if let subtitle, !subtitle.isEmpty {
-                    Text(subtitle)
-                        .font(QuestForgeTypography.meta(using: appearance))
-                        .foregroundStyle(QuestForgePalette.textSecondary)
-                }
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                sectionTitle
+
+                Spacer()
+
+                accentRule
             }
 
-            Spacer()
-
-            Capsule()
-                .fill(accent)
-                .frame(width: 34, height: 8)
+            VStack(alignment: .leading, spacing: appearance.spacing(QuestForgeSpacing.xSmall)) {
+                sectionTitle
+                accentRule
+            }
         }
         .padding(.horizontal, 2)
+    }
+
+    private var sectionTitle: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(QuestForgeTypography.title(using: appearance))
+                .foregroundStyle(QuestForgePalette.textPrimary)
+            if let subtitle, !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(QuestForgeTypography.meta(using: appearance))
+                    .foregroundStyle(QuestForgePalette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var accentRule: some View {
+        Capsule()
+            .fill(accent)
+            .frame(width: 34, height: 8)
     }
 }
 
@@ -145,59 +191,57 @@ struct QuestCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: appearance.spacing(QuestForgeSpacing.medium)) {
-            HStack(alignment: .top, spacing: appearance.spacing(QuestForgeSpacing.medium)) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: appearance.spacing(QuestForgeSpacing.medium)) {
+                    questTitleBlock
+
+                    Spacer(minLength: 0)
+
+                    QuestPriorityBadge(priority: quest.priority)
+                }
+
+                VStack(alignment: .leading, spacing: appearance.spacing(QuestForgeSpacing.small)) {
+                    questTitleBlock
+
+                    QuestPriorityBadge(priority: quest.priority)
+                }
+            }
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: appearance.spacing(QuestForgeSpacing.xSmall)) {
+                    questMetadataBadges
+                    Spacer(minLength: 0)
+                    QuestStatusBadge(status: quest.status)
+                }
+
                 VStack(alignment: .leading, spacing: appearance.spacing(QuestForgeSpacing.xSmall)) {
-                    Text(quest.title)
-                        .font(QuestForgeTypography.title(using: appearance))
-                        .foregroundStyle(QuestForgePalette.textPrimary)
-                        .lineLimit(2)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: appearance.spacing(QuestForgeSpacing.xSmall)) {
+                            questMetadataBadges
+                        }
 
-                    if !quest.questDescription.isEmpty {
-                        Text(quest.questDescription)
-                            .font(QuestForgeTypography.meta(using: appearance))
-                            .foregroundStyle(QuestForgePalette.textSecondary)
-                            .lineLimit(2)
+                        VStack(alignment: .leading, spacing: appearance.spacing(QuestForgeSpacing.xSmall)) {
+                            questMetadataBadges
+                        }
                     }
+
+                    QuestStatusBadge(status: quest.status)
                 }
-
-                Spacer(minLength: 0)
-
-                QuestPriorityBadge(priority: quest.priority)
             }
 
-            HStack(spacing: appearance.spacing(QuestForgeSpacing.xSmall)) {
-                QuestTagChip(title: quest.category.isEmpty ? "Uncategorized" : quest.category, tint: QuestForgePalette.glow.opacity(0.22), foreground: QuestForgePalette.textPrimary)
-                QuestDifficultyBadge(difficulty: quest.difficulty)
-                Spacer(minLength: 0)
-                QuestStatusBadge(status: quest.status)
-            }
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    dueDateLabel
 
-            HStack {
-                if let dueDate = quest.dueAt ?? quest.dueDate {
-                    Label {
-                        Text(
-                            dueDate.formatted(
-                                date: .abbreviated,
-                                time: quest.hasDueTime ? .shortened : .omitted
-                            )
-                        )
-                    } icon: {
-                        Image(systemName: quest.status == .overdue ? "flame.fill" : "calendar")
-                    }
-                    .font(QuestForgeTypography.meta(using: appearance))
-                    .foregroundStyle(quest.status == .overdue ? QuestForgePalette.danger : QuestForgePalette.textSecondary)
-                } else {
-                    Text("No deadline")
-                        .font(QuestForgeTypography.meta(using: appearance))
-                        .foregroundStyle(QuestForgePalette.textMuted)
+                    Spacer()
+
+                    objectiveSummaryLabel
                 }
 
-                Spacer()
+                VStack(alignment: .leading, spacing: appearance.spacing(QuestForgeSpacing.xSmall)) {
+                    dueDateLabel
 
-                if objectiveSummary.total > 0 {
-                    Text("\(objectiveSummary.completed)/\(objectiveSummary.total) objectives")
-                        .font(QuestForgeTypography.meta(using: appearance))
-                        .foregroundStyle(QuestForgePalette.textSecondary)
+                    objectiveSummaryLabel
                 }
             }
 
@@ -219,6 +263,67 @@ struct QuestCardView: View {
             ? QuestForgePalette.success
             : QuestForgePalette.accent
     }
+
+    private var questTitleBlock: some View {
+        VStack(alignment: .leading, spacing: appearance.spacing(QuestForgeSpacing.xSmall)) {
+            Text(quest.title)
+                .font(QuestForgeTypography.title(using: appearance))
+                .foregroundStyle(QuestForgePalette.textPrimary)
+                .lineLimit(2)
+                .minimumScaleFactor(0.9)
+
+            if !quest.questDescription.isEmpty {
+                Text(quest.questDescription)
+                    .font(QuestForgeTypography.meta(using: appearance))
+                    .foregroundStyle(QuestForgePalette.textSecondary)
+                    .lineLimit(2)
+            }
+        }
+    }
+
+    private var questMetadataBadges: some View {
+        Group {
+            QuestTagChip(title: quest.category.isEmpty ? "Uncategorized" : quest.category, tint: QuestForgePalette.glow.opacity(0.22), foreground: QuestForgePalette.textPrimary)
+            QuestDifficultyBadge(difficulty: quest.difficulty)
+        }
+    }
+
+    private var dueDateLabel: some View {
+        Group {
+            if let dueDate = quest.dueAt ?? quest.dueDate {
+                Label {
+                    Text(
+                        dueDate.formatted(
+                            date: .abbreviated,
+                            time: quest.hasDueTime ? .shortened : .omitted
+                        )
+                    )
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                } icon: {
+                    Image(systemName: quest.status == .overdue ? "flame.fill" : "calendar")
+                }
+                .font(QuestForgeTypography.meta(using: appearance))
+                .foregroundStyle(quest.status == .overdue ? QuestForgePalette.danger : QuestForgePalette.textSecondary)
+            } else {
+                Text("No deadline")
+                    .font(QuestForgeTypography.meta(using: appearance))
+                    .foregroundStyle(QuestForgePalette.textMuted)
+            }
+        }
+    }
+
+    private var objectiveSummaryLabel: some View {
+        Group {
+            if objectiveSummary.total > 0 {
+                Text("\(objectiveSummary.completed)/\(objectiveSummary.total) objectives")
+                    .font(QuestForgeTypography.meta(using: appearance))
+                    .foregroundStyle(QuestForgePalette.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+        }
+    }
 }
 
 struct QuestTagChip: View {
@@ -236,6 +341,8 @@ struct QuestTagChip: View {
             }
             Text(title)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .truncationMode(.tail)
         }
         .font(QuestForgeTypography.chip(using: appearance))
         .foregroundStyle(foreground)
@@ -255,7 +362,14 @@ struct QuestBadgeView: View {
     let systemImage: String
 
     var body: some View {
-        Label(title, systemImage: systemImage)
+        Label {
+            Text(title)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .truncationMode(.tail)
+        } icon: {
+            Image(systemName: systemImage)
+        }
             .font(QuestForgeTypography.chip(using: appearance))
             .foregroundStyle(tint)
             .padding(.horizontal, 10)
