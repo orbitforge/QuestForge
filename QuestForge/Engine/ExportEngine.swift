@@ -109,7 +109,10 @@ final class ExportEngine {
             exportedAt: DateHelpers.formatISO(Date()),
             quests: questDTOs,
             legendLog: legendDTOs,
-            orbits: orbitDTOs
+            orbits: orbitDTOs,
+            orbitAlertPreferences: OrbitAlertPreferencesDTO(
+                defaultReminderOffsets: OrbitAlertPreferences.load().defaultReminderOffsets
+            )
         )
         
         let encoder = JSONEncoder()

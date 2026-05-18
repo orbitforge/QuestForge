@@ -451,6 +451,12 @@ final class ImportEngine {
                 )
                 modelContext.insert(orbit)
             }
+
+            if let orbitAlertPreferences = dto.orbitAlertPreferences {
+                OrbitAlertPreferences(
+                    defaultReminderOffsets: orbitAlertPreferences.defaultReminderOffsets
+                ).save()
+            }
             
             try PersistenceEngine.saveIfNeeded(context: modelContext, operation: "import full state")
             return FullStateImportReport(

@@ -8,4 +8,7 @@ struct AppConstants {
     
     static let XP_DEFAULT_BASE = 50
     static let XP_DEFAULT_PER_OBJECTIVE = 10
+
+    static let ORBIT_ALERT_DEFAULTS_KEY = "orbitAlertDefaults"
+    static let ORBIT_DEFAULT_REMINDER_OFFSETS = [20, 60]
 }

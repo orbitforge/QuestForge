@@ -446,6 +446,7 @@ struct SystemStateDTO: Codable {
     let quests: [QuestDTO]
     let legendLog: [LegendEntryDTO]
     let orbits: [OrbitDTO]
+    let orbitAlertPreferences: OrbitAlertPreferencesDTO?
 
     private enum CodingKeys: String, CodingKey {
         case type
@@ -457,6 +458,7 @@ struct SystemStateDTO: Codable {
         case legendEntries
         case legend
         case orbits
+        case orbitAlertPreferences
     }
 
     init(
@@ -465,7 +467,8 @@ struct SystemStateDTO: Codable {
         exportedAt: String?,
         quests: [QuestDTO],
         legendLog: [LegendEntryDTO],
-        orbits: [OrbitDTO] = []
+        orbits: [OrbitDTO] = [],
+        orbitAlertPreferences: OrbitAlertPreferencesDTO? = nil
     ) {
         self.type = type
         self.version = version
@@ -473,6 +476,7 @@ struct SystemStateDTO: Codable {
         self.quests = quests
         self.legendLog = legendLog
         self.orbits = orbits
+        self.orbitAlertPreferences = orbitAlertPreferences
     }
 
     init(from decoder: Decoder) throws {
@@ -484,6 +488,7 @@ struct SystemStateDTO: Codable {
         quests = try container.decodeFlexibleQuestArray(forKeys: [.quests, .questsData])
         legendLog = try container.decodeFlexibleLegendArrayIfPresent(forKeys: [.legendLog, .legendEntries, .legend]) ?? []
         orbits = try container.decodeIfPresent([OrbitDTO].self, forKey: .orbits) ?? []
+        orbitAlertPreferences = try container.decodeIfPresent(OrbitAlertPreferencesDTO.self, forKey: .orbitAlertPreferences)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -494,6 +499,7 @@ struct SystemStateDTO: Codable {
         try container.encode(quests, forKey: .quests)
         try container.encode(legendLog, forKey: .legendLog)
         try container.encode(orbits, forKey: .orbits)
+        try container.encodeIfPresent(orbitAlertPreferences, forKey: .orbitAlertPreferences)
     }
 }
 
@@ -509,6 +515,10 @@ struct OrbitDTO: Codable {
     let reminderMode: String?
     let customReminderOffsets: [Int]?
     let sourceEventIdentifier: String?
+}
+
+struct OrbitAlertPreferencesDTO: Codable {
+    let defaultReminderOffsets: [Int]
 }
 
 struct LegendEntryDTO: Codable {
