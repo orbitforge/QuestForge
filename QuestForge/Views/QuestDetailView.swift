@@ -6,6 +6,7 @@ struct QuestDetailView: View {
     @Environment(\.modelContext) private var modelContext
     let quest: Quest
     @State private var showingEditSheet = false
+    @State private var showingCreateOrbitSheet = false
     
     var body: some View {
         ZStack {
@@ -96,6 +97,14 @@ struct QuestDetailView: View {
                             destructiveActions
                         }
                     }
+
+                    Button {
+                        showingCreateOrbitSheet = true
+                    } label: {
+                        Label("Create Orbit from Quest", systemImage: "sparkles.rectangle.stack")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
                 }
                 .padding(.horizontal, appearance.spacing(QuestForgeSpacing.medium))
                 .padding(.vertical, appearance.spacing(QuestForgeSpacing.large))
@@ -110,6 +119,14 @@ struct QuestDetailView: View {
         }
         .sheet(isPresented: $showingEditSheet) {
             QuestFormView(quest: quest)
+        }
+        .sheet(isPresented: $showingCreateOrbitSheet) {
+            OrbitFormView(
+                seedQuest: quest,
+                initialState: .pending
+            ) { orbit in
+                OrbitEngine(modelContext: modelContext).assign(quest, to: orbit)
+            }
         }
     }
 

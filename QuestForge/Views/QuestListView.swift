@@ -7,12 +7,16 @@ struct QuestListView: View {
     @Environment(QuestForgeAppearanceSettings.self) private var appearance
     @Query(sort: [SortDescriptor(\Quest.priorityRaw, order: .reverse), SortDescriptor(\Quest.dueDate)])
     private var allQuests: [Quest]
+    @Query(sort: [SortDescriptor(\Orbit.createdAt, order: .reverse)])
+    private var allOrbits: [Orbit]
 
     @State private var selectedCategory: String = "All"
     @State private var sortOrder: SortType = .priority
     @State private var showingCreateSheet: Bool = false
     @State private var showingQuestImportSheet: Bool = false
     @State private var showingQuestFileImporter: Bool = false
+    @State private var showingOrbitSheet: Bool = false
+    @State private var orbitDetailsExpanded: Bool = true
     @State private var importStatusMessage: String?
 
     enum SortType: String, CaseIterable {
@@ -60,6 +64,17 @@ struct QuestListView: View {
         return ["All"] + Array(set).sorted()
     }
 
+    var activeOrbit: Orbit? {
+        allOrbits.first(where: \.isActive)
+    }
+
+    var orbitAssignedQuests: [Quest] {
+        guard let activeOrbit else { return [] }
+        return allQuests
+            .filter { $0.orbitStableId == activeOrbit.stableId }
+            .sorted { $0.lastProgressAt > $1.lastProgressAt }
+    }
+
     var dailyXP: Int {
         XPEngine(modelContext: modelContext).getDailyXP()
     }
@@ -85,6 +100,20 @@ struct QuestListView: View {
                             categories: categories,
                             selectedCategory: $selectedCategory,
                             sortOrder: $sortOrder
+                        )
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                        .listRowBackground(Color.clear)
+                    }
+
+                    Section {
+                        OrbitPanelView(
+                            orbit: activeOrbit,
+                            assignedQuests: orbitAssignedQuests,
+                            isExpanded: $orbitDetailsExpanded,
+                            onCreateOrbit: { showingOrbitSheet = true },
+                            onEditOrbit: { showingOrbitSheet = true },
+                            onRemoveQuest: removeQuestFromOrbit(_:),
+                            onArchiveOrbit: archiveActiveOrbit
                         )
                         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
                         .listRowBackground(Color.clear)
@@ -160,6 +189,9 @@ struct QuestListView: View {
                 .sheet(isPresented: $showingQuestImportSheet) {
                     ImportView(importMode: .quests)
                 }
+                .sheet(isPresented: $showingOrbitSheet) {
+                    OrbitFormView(orbit: activeOrbit)
+                }
                 .alert("Import Quests", isPresented: .constant(importStatusMessage != nil), actions: {
                     Button("OK") { importStatusMessage = nil }
                 }, message: {
@@ -226,6 +258,18 @@ struct QuestListView: View {
                 Label("Snooze", systemImage: "clock")
             }
             .tint(.blue)
+
+            if let activeOrbit {
+                Button {
+                    toggleOrbitAssignment(for: quest, activeOrbit: activeOrbit)
+                } label: {
+                    Label(
+                        quest.orbitStableId == activeOrbit.stableId ? "Remove Orbit" : "Add to Orbit",
+                        systemImage: quest.orbitStableId == activeOrbit.stableId ? "minus.circle" : "target"
+                    )
+                }
+                .tint(quest.orbitStableId == activeOrbit.stableId ? .gray : .purple)
+            }
         }
         .swipeActions(edge: .leading) {
             Button {
@@ -253,10 +297,217 @@ struct QuestListView: View {
             importStatusMessage = "Failed to read file: \(error.localizedDescription)"
         }
     }
+
+    private func toggleOrbitAssignment(for quest: Quest, activeOrbit: Orbit) {
+        let orbitEngine = OrbitEngine(modelContext: modelContext)
+        if quest.orbitStableId == activeOrbit.stableId {
+            orbitEngine.removeFromOrbit(quest)
+        } else {
+            orbitEngine.assign(quest, to: activeOrbit)
+        }
+    }
+
+    private func removeQuestFromOrbit(_ quest: Quest) {
+        OrbitEngine(modelContext: modelContext).removeFromOrbit(quest)
+    }
+
+    private func archiveActiveOrbit() {
+        OrbitEngine(modelContext: modelContext).archiveActiveOrbit()
+    }
 }
 
 #Preview {
     QuestListView()
+}
+
+
+private struct OrbitPanelView: View {
+    @Environment(QuestForgeAppearanceSettings.self) private var appearance
+    let orbit: Orbit?
+    let assignedQuests: [Quest]
+    @Binding var isExpanded: Bool
+    let onCreateOrbit: () -> Void
+    let onEditOrbit: () -> Void
+    let onRemoveQuest: (Quest) -> Void
+    let onArchiveOrbit: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: appearance.spacing(QuestForgeSpacing.medium)) {
+            if let orbit {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        isExpanded.toggle()
+                    }
+                } label: {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .top, spacing: appearance.spacing(QuestForgeSpacing.medium)) {
+                            orbitHeaderTitle(for: orbit)
+                            Spacer()
+                            orbitHeaderMeta(for: orbit, alignment: .trailing)
+                        }
+
+                        VStack(alignment: .leading, spacing: appearance.spacing(QuestForgeSpacing.small)) {
+                            orbitHeaderTitle(for: orbit)
+                            orbitHeaderMeta(for: orbit, alignment: .leading)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+
+                if !orbit.note.isEmpty {
+                    Text(orbit.note)
+                        .font(QuestForgeTypography.meta(using: appearance))
+                        .foregroundStyle(QuestForgePalette.textSecondary)
+                }
+
+                if isExpanded {
+                    if assignedQuests.isEmpty {
+                        Text("No quests assigned yet. Use the quest row action to move a quest into this orbit.")
+                            .font(QuestForgeTypography.meta(using: appearance))
+                            .foregroundStyle(QuestForgePalette.textSecondary)
+                    } else {
+                        VStack(alignment: .leading, spacing: appearance.spacing(QuestForgeSpacing.small)) {
+                            ForEach(assignedQuests) { quest in
+                                NavigationLink(destination: QuestDetailView(quest: quest)) {
+                                    OrbitQuestSummaryRow(quest: quest)
+                                }
+                                .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button {
+                                        onRemoveQuest(quest)
+                                    } label: {
+                                        Label("Remove from Orbit", systemImage: "rectangle.portrait.and.arrow.right")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: appearance.spacing(QuestForgeSpacing.small)) {
+                        orbitActionButtons
+                    }
+
+                    VStack(alignment: .leading, spacing: appearance.spacing(QuestForgeSpacing.small)) {
+                        orbitActionButtons
+                    }
+                }
+            } else {
+                Text("No active orbit")
+                    .font(QuestForgeTypography.title(using: appearance))
+                    .foregroundStyle(QuestForgePalette.textPrimary)
+                Text("Create a focus anchor to track the current time-framed quest context.")
+                    .font(QuestForgeTypography.meta(using: appearance))
+                    .foregroundStyle(QuestForgePalette.textSecondary)
+                Button("Create Orbit") {
+                    onCreateOrbit()
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(appearance.spacing(QuestForgeSpacing.large))
+        .questForgeCardStyle()
+    }
+
+    private var orbitActionButtons: some View {
+        Group {
+            Button("Edit Orbit") {
+                onEditOrbit()
+            }
+            .buttonStyle(.borderedProminent)
+
+            Button("Archive") {
+                onArchiveOrbit()
+            }
+            .buttonStyle(.bordered)
+        }
+    }
+
+    private func orbitHeaderTitle(for orbit: Orbit) -> some View {
+        VStack(alignment: .leading, spacing: appearance.spacing(QuestForgeSpacing.xSmall)) {
+            Text("Active Orbit")
+                .font(QuestForgeTypography.meta(using: appearance))
+                .foregroundStyle(QuestForgePalette.gold)
+                .textCase(.uppercase)
+            Text(orbit.title)
+                .font(QuestForgeTypography.title(using: appearance))
+                .foregroundStyle(QuestForgePalette.textPrimary)
+                .lineLimit(2)
+                .minimumScaleFactor(0.9)
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: appearance.spacing(QuestForgeSpacing.xSmall)) {
+                    orbitBadges(for: orbit)
+                }
+
+                VStack(alignment: .leading, spacing: appearance.spacing(QuestForgeSpacing.xSmall)) {
+                    orbitBadges(for: orbit)
+                }
+            }
+        }
+    }
+
+    private func orbitBadges(for orbit: Orbit) -> some View {
+        Group {
+            QuestBadgeView(
+                title: orbit.anchorType.label,
+                tint: orbit.isExpired ? QuestForgePalette.warning : QuestForgePalette.accent,
+                systemImage: orbit.anchorType == .hardEvent ? "flag.fill" : "moon.stars.fill"
+            )
+            QuestBadgeView(
+                title: "\(assignedQuests.count) quests",
+                tint: QuestForgePalette.glow,
+                systemImage: "list.bullet"
+            )
+        }
+    }
+
+    private func orbitHeaderMeta(for orbit: Orbit, alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 4) {
+            Image(systemName: isExpanded ? "chevron.up.circle.fill" : "chevron.down.circle.fill")
+                .foregroundStyle(QuestForgePalette.textMuted)
+            Text(orbit.targetAt.formatted(date: .abbreviated, time: .shortened))
+                .font(QuestForgeTypography.meta(using: appearance))
+                .foregroundStyle(QuestForgePalette.textPrimary)
+        }
+    }
+}
+
+private struct OrbitQuestSummaryRow: View {
+    @Environment(QuestForgeAppearanceSettings.self) private var appearance
+    let quest: Quest
+
+    var body: some View {
+        HStack(alignment: .top, spacing: appearance.spacing(QuestForgeSpacing.small)) {
+            Image(systemName: quest.status == .completed ? "checkmark.circle.fill" : "circle.dashed")
+                .font(.title3)
+                .foregroundStyle(quest.status == .completed ? QuestForgePalette.success : QuestForgePalette.glow)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(quest.title)
+                    .font(QuestForgeTypography.body(using: appearance))
+                    .foregroundStyle(quest.status == .completed ? QuestForgePalette.textMuted : QuestForgePalette.textPrimary)
+                    .strikethrough(quest.status == .completed)
+                    .lineLimit(2)
+
+                if !quest.questDescription.isEmpty {
+                    Text(quest.questDescription)
+                        .font(QuestForgeTypography.meta(using: appearance))
+                        .foregroundStyle(QuestForgePalette.textSecondary)
+                        .lineLimit(2)
+                }
+            }
+
+            Spacer()
+            QuestStatusBadge(status: quest.status)
+        }
+        .padding(appearance.spacing(QuestForgeSpacing.medium))
+        .background(
+            RoundedRectangle(cornerRadius: QuestForgeRadius.card, style: .continuous)
+                .fill(QuestForgePalette.surface)
+        )
+    }
 }
 
 private struct EmptyQuestStateView: View {
