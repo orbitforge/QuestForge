@@ -101,20 +101,17 @@ struct MainTabView: View {
 
 struct StatsView: View {
     @Environment(\.modelContext) private var modelContext
-    let xpEngine: XPEngine
-    
-    init() {
-        // Need a hack to get context for XPEngine if we aren't passing it in.
-        // For simplicity in Phase 1, we'll use a real view with @Query instead.
-        self.xpEngine = XPEngine(modelContext: ModelContext(try! ModelContainer(for: Quest.self, LegendEntry.self)))
+
+    private var xpEngine: XPEngine {
+        XPEngine(modelContext: modelContext)
     }
     
     var body: some View {
         NavigationStack {
             List {
                 Section("XP Progress") {
-                    StatRow(label: "Daily XP", value: "\(XPEngine(modelContext: modelContext).getDailyXP())")
-                    StatRow(label: "Weekly XP", value: "\(XPEngine(modelContext: modelContext).getWeeklyXP())")
+                    StatRow(label: "Daily XP", value: "\(xpEngine.getDailyXP())")
+                    StatRow(label: "Weekly XP", value: "\(xpEngine.getWeeklyXP())")
                 }
             }
             .navigationTitle("Stats")
