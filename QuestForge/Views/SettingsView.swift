@@ -12,6 +12,8 @@ struct SettingsView: View {
     @State private var iCloudSyncStatus = ICloudSyncDiagnosticStatus.notChecked
     @State private var manualSyncStatus = ManualICloudSyncStatus.notStarted
     @State private var isManualSyncRunning = false
+    @State private var lastSuccessfulManualSyncAt: Date?
+    @State private var lastFailedManualSyncAt: Date?
 
     var body: some View {
         NavigationStack {
@@ -38,7 +40,7 @@ struct SettingsView: View {
                     }
 
                     Button {
-                        performManualICloudSync()
+                        startManualICloudSync()
                     } label: {
                         Label(
                             isManualSyncRunning ? "Manual Sync Running" : "Manual Sync Now",
@@ -66,12 +68,18 @@ struct SettingsView: View {
                     switch manualSyncStatus {
                     case .notStarted:
                         EmptyView()
-                    case .running:
+                    case .running(_):
                         LabeledContent("Manual Sync", value: "Running")
-                    case let .completed(summary):
+                    case let .completed(summary, _):
                         manualSyncResultRows(summary)
-                    case let .failed(message):
+                    case let .failed(message, _):
                         LabeledContent("Manual Sync", value: "Failed")
+                        if let lastSuccessfulManualSyncAt {
+                            LabeledContent("Last Successful Sync", value: manualSyncTimestampText(lastSuccessfulManualSyncAt))
+                        }
+                        if let lastFailedManualSyncAt {
+                            LabeledContent("Last Failed Sync", value: manualSyncTimestampText(lastFailedManualSyncAt))
+                        }
                         iCloudSyncPathRow(title: "Error", path: message)
                     }
                 }
@@ -98,11 +106,25 @@ struct SettingsView: View {
         }
     }
 
-    private func performManualICloudSync() {
+    @MainActor
+    private func startManualICloudSync() {
         guard !isManualSyncRunning else { return }
 
         isManualSyncRunning = true
-        manualSyncStatus = .running
+        manualSyncStatus = .running(startedAt: Date())
+
+        Task { @MainActor in
+            await performManualICloudSync()
+        }
+    }
+
+    @MainActor
+    private func performManualICloudSync() async {
+        defer {
+            isManualSyncRunning = false
+        }
+
+        await Task.yield()
 
         do {
             let locations = try QuestSyncLocationResolver().resolveLocations(createDirectories: true)
@@ -136,10 +158,15 @@ struct SettingsView: View {
                 syncFileExists: syncFileExists,
                 preparedFolders: true
             )
-            manualSyncStatus = .completed(ManualICloudSyncSummary(
-                result: result,
-                applicationResult: applicationResult
-            ))
+            let completedAt = Date()
+            lastSuccessfulManualSyncAt = completedAt
+            manualSyncStatus = .completed(
+                ManualICloudSyncSummary(
+                    result: result,
+                    applicationResult: applicationResult
+                ),
+                completedAt: completedAt
+            )
 
             let appliedLocalChangeCount = applicationResult.insertedCount
                 + applicationResult.updatedCount
@@ -148,10 +175,10 @@ struct SettingsView: View {
                 questRefreshState.bumpQuestDataRevision()
             }
         } catch {
-            manualSyncStatus = .failed(message: error.localizedDescription)
+            let failedAt = Date()
+            lastFailedManualSyncAt = failedAt
+            manualSyncStatus = .failed(message: error.localizedDescription, failedAt: failedAt)
         }
-
-        isManualSyncRunning = false
     }
 
     private func makeSyncDeviceInfo() -> QuestSyncDeviceInfo {
@@ -200,26 +227,29 @@ struct SettingsView: View {
         switch manualSyncStatus {
         case .notStarted:
             EmptyView()
-        case .running:
+        case let .running(startedAt):
             compactSyncStatusRow(
                 title: "Sync running",
                 detail: "Checking iCloud and applying local updates.",
                 systemImage: "arrow.triangle.2.circlepath.icloud",
-                tint: .secondary
+                tint: .blue,
+                timestampText: "Started \(manualSyncTimestampText(startedAt))"
             )
-        case let .completed(summary):
+        case let .completed(summary, completedAt):
             compactSyncStatusRow(
                 title: "Sync complete",
                 detail: summary.compactStatusText,
                 systemImage: summary.localApplicationBlockedByConflicts ? "exclamationmark.triangle.fill" : "checkmark.icloud.fill",
-                tint: summary.localApplicationBlockedByConflicts ? .orange : .green
+                tint: summary.localApplicationBlockedByConflicts ? .orange : .green,
+                timestampText: "Last successful sync \(manualSyncTimestampText(completedAt))"
             )
-        case let .failed(message):
+        case let .failed(message, failedAt):
             compactSyncStatusRow(
                 title: "Sync failed",
                 detail: message,
                 systemImage: "xmark.icloud.fill",
-                tint: .red
+                tint: .red,
+                timestampText: "Failed \(manualSyncTimestampText(failedAt))"
             )
         }
     }
@@ -228,21 +258,36 @@ struct SettingsView: View {
         title: String,
         detail: String,
         systemImage: String,
-        tint: Color
+        tint: Color,
+        timestampText: String
     ) -> some View {
         Label {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.callout.weight(.semibold))
                 Text(detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                    .lineLimit(3)
+                Text(timestampText)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
         } icon: {
             Image(systemName: systemImage)
                 .foregroundStyle(tint)
         }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(tint.opacity(0.12))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(tint.opacity(0.35), lineWidth: 1)
+        )
     }
 
     @ViewBuilder
@@ -260,6 +305,9 @@ struct SettingsView: View {
     @ViewBuilder
     private func manualSyncResultRows(_ summary: ManualICloudSyncSummary) -> some View {
         LabeledContent("Manual Sync", value: "Complete")
+        if let lastSuccessfulManualSyncAt {
+            LabeledContent("Last Successful Sync", value: manualSyncTimestampText(lastSuccessfulManualSyncAt))
+        }
         LabeledContent("First Sync", value: summary.isFirstSync ? "Yes" : "No")
         LabeledContent("Local Count", value: "\(summary.localQuestCount)")
         LabeledContent("Cloud Count", value: "\(summary.cloudQuestCount)")
@@ -302,6 +350,10 @@ struct SettingsView: View {
             }
         }
     }
+
+    private func manualSyncTimestampText(_ date: Date) -> String {
+        date.formatted(date: .abbreviated, time: .shortened)
+    }
 }
 
 private enum ICloudSyncDiagnosticStatus: Equatable {
@@ -317,9 +369,9 @@ private enum ICloudSyncDiagnosticStatus: Equatable {
 
 private enum ManualICloudSyncStatus: Equatable {
     case notStarted
-    case running
-    case completed(ManualICloudSyncSummary)
-    case failed(message: String)
+    case running(startedAt: Date)
+    case completed(ManualICloudSyncSummary, completedAt: Date)
+    case failed(message: String, failedAt: Date)
 }
 
 private struct ManualICloudSyncSummary: Equatable {
@@ -344,16 +396,17 @@ private struct ManualICloudSyncSummary: Equatable {
 
     var compactStatusText: String {
         if localApplicationBlockedByConflicts {
-            return "Application blocked by conflicts. \(pendingLocalUpdatePlanCount) pending local updates."
+            return "Blocked by conflicts. \(pendingLocalUpdatePlanCount) pending updates, \(conflictNotes.count) conflict\(conflictNotes.count == 1 ? "" : "s")."
         }
 
         let changeText = "\(insertedLocalQuestCount) inserted, \(updatedLocalQuestCount) updated, \(deletedLocalQuestCount) deleted"
+        let countText = "\(localQuestCount) local, \(cloudQuestCount) cloud, \(mergedQuestCount) merged"
         let noteCount = warningNotes.count + conflictNotes.count
         guard noteCount > 0 else {
-            return changeText
+            return "\(changeText). \(countText)."
         }
 
-        return "\(changeText). \(noteCount) note\(noteCount == 1 ? "" : "s")."
+        return "\(changeText). \(countText). \(noteCount) note\(noteCount == 1 ? "" : "s")."
     }
 
     var localApplicationStatus: String {
