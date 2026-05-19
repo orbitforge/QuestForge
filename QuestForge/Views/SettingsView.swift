@@ -111,6 +111,20 @@ struct SettingsView: View {
                 backupFolderURL: locations.backupFolderURL,
                 sourceLabel: "settings_manual_sync"
             )
+            let applicationResult: QuestSyncManualUpdateApplicationResult
+            if result.conflictNotes.isEmpty {
+                let currentQuests = try modelContext.fetch(FetchDescriptor<Quest>(sortBy: [SortDescriptor(\Quest.createdAt)]))
+                applicationResult = try QuestSyncManualUpdateApplicator().apply(
+                    result,
+                    to: currentQuests,
+                    modelContext: modelContext
+                )
+            } else {
+                applicationResult = QuestSyncManualUpdateApplicationResult(
+                    blockedDueToConflicts: true,
+                    pendingLocalUpdatePlanCount: result.localUpdatePlans.count
+                )
+            }
             let syncFileExists = QuestSyncFileStore().syncFileExists(at: locations.syncFileURL)
 
             iCloudSyncStatus = .available(
@@ -119,7 +133,10 @@ struct SettingsView: View {
                 syncFileExists: syncFileExists,
                 preparedFolders: true
             )
-            manualSyncStatus = .completed(ManualICloudSyncSummary(result: result))
+            manualSyncStatus = .completed(ManualICloudSyncSummary(
+                result: result,
+                applicationResult: applicationResult
+            ))
         } catch {
             manualSyncStatus = .failed(message: error.localizedDescription)
         }
@@ -190,6 +207,13 @@ struct SettingsView: View {
         LabeledContent("Added From Local", value: "\(summary.addedFromLocalCount)")
         LabeledContent("Added From Cloud", value: "\(summary.addedFromCloudCount)")
         LabeledContent("Pending Local Updates", value: "\(summary.pendingLocalUpdatePlanCount)")
+        LabeledContent("Local Update Application", value: summary.localApplicationStatus)
+        LabeledContent("Inserted Locally", value: "\(summary.insertedLocalQuestCount)")
+        LabeledContent("Updated Locally", value: "\(summary.updatedLocalQuestCount)")
+        LabeledContent("Deleted Locally", value: "\(summary.deletedLocalQuestCount)")
+        LabeledContent("Matched By Import ID", value: "\(summary.matchedByImportIdCount)")
+        LabeledContent("Skipped Older Updates", value: "\(summary.skippedOlderPlanCount)")
+        LabeledContent("Tombstone Conflicts", value: "\(summary.tombstoneConflictCount)")
         iCloudSyncPathRow(title: "Sync File", path: summary.syncFilePath)
 
         if let backupPath = summary.backupPath {
@@ -248,10 +272,34 @@ private struct ManualICloudSyncSummary: Equatable {
     var addedFromLocalCount: Int
     var addedFromCloudCount: Int
     var pendingLocalUpdatePlanCount: Int
+    var localApplicationBlockedByConflicts: Bool
+    var insertedLocalQuestCount: Int
+    var updatedLocalQuestCount: Int
+    var deletedLocalQuestCount: Int
+    var matchedByImportIdCount: Int
+    var skippedOlderPlanCount: Int
+    var tombstoneConflictCount: Int
     var warningNotes: [String]
     var conflictNotes: [String]
 
-    init(result: QuestSyncManualSyncResult) {
+    var localApplicationStatus: String {
+        if localApplicationBlockedByConflicts {
+            return "Blocked by Conflicts"
+        }
+
+        if insertedLocalQuestCount == 0,
+           updatedLocalQuestCount == 0,
+           deletedLocalQuestCount == 0 {
+            return "No Local Changes"
+        }
+
+        return "Applied"
+    }
+
+    init(
+        result: QuestSyncManualSyncResult,
+        applicationResult: QuestSyncManualUpdateApplicationResult
+    ) {
         syncFilePath = result.syncFileURL.path
         backupPath = result.backupURL?.path
         isFirstSync = result.isFirstSync
@@ -261,7 +309,14 @@ private struct ManualICloudSyncSummary: Equatable {
         addedFromLocalCount = result.mergeResult.addedFromLocalCount
         addedFromCloudCount = result.mergeResult.addedFromCloudCount
         pendingLocalUpdatePlanCount = result.localUpdatePlans.count
-        warningNotes = result.warningNotes
+        localApplicationBlockedByConflicts = applicationResult.blockedDueToConflicts
+        insertedLocalQuestCount = applicationResult.insertedCount
+        updatedLocalQuestCount = applicationResult.updatedCount
+        deletedLocalQuestCount = applicationResult.deletedCount
+        matchedByImportIdCount = applicationResult.matchedByImportIdCount
+        skippedOlderPlanCount = applicationResult.skippedOlderPlanCount
+        tombstoneConflictCount = applicationResult.tombstoneConflictCount
+        warningNotes = result.warningNotes + applicationResult.warningNotes
         conflictNotes = result.conflictNotes
     }
 }
