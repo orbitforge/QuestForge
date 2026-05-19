@@ -3,6 +3,22 @@ import SwiftData
 import UniformTypeIdentifiers
 
 struct QuestListView: View {
+    @Environment(QuestForgeQuestRefreshState.self) private var questRefreshState
+
+    enum SortType: String, CaseIterable {
+        case priority = "Priority"
+        case dueDate = "Due Date"
+        case difficulty = "Difficulty"
+        case created = "Created"
+    }
+
+    var body: some View {
+        QuestListContent()
+            .id(questRefreshState.questDataRevision)
+    }
+}
+
+private struct QuestListContent: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(QuestForgeAppearanceSettings.self) private var appearance
     @Query(sort: [SortDescriptor(\Quest.priorityRaw, order: .reverse), SortDescriptor(\Quest.dueDate)])
@@ -11,20 +27,13 @@ struct QuestListView: View {
     private var allOrbits: [Orbit]
 
     @State private var selectedCategory: String = "All"
-    @State private var sortOrder: SortType = .priority
+    @State private var sortOrder: QuestListView.SortType = .priority
     @State private var showingCreateSheet: Bool = false
     @State private var showingQuestImportSheet: Bool = false
     @State private var showingQuestFileImporter: Bool = false
     @State private var showingOrbitSheet: Bool = false
     @State private var orbitDetailsExpanded: Bool = true
     @State private var importStatusMessage: String?
-
-    enum SortType: String, CaseIterable {
-        case priority = "Priority"
-        case dueDate = "Due Date"
-        case difficulty = "Difficulty"
-        case created = "Created"
-    }
 
     var filteredQuests: [Quest] {
         var quests = allQuests

@@ -6,6 +6,7 @@ struct QuestForgeApp: App {
     @Environment(\.scenePhase) private var scenePhase
     let container: ModelContainer
     @State private var appearanceSettings = QuestForgeAppearanceSettings.load()
+    @State private var questRefreshState = QuestForgeQuestRefreshState()
     private let orbitAlertCoordinator = OrbitAlertCoordinator.shared
     
     init() {
@@ -31,6 +32,7 @@ struct QuestForgeApp: App {
             MainTabView()
                 .modelContainer(container)
                 .environment(appearanceSettings)
+                .environment(questRefreshState)
                 .dynamicTypeSize(appearanceSettings.dynamicTypeSize)
                 .task {
                     orbitAlertCoordinator.prepare(modelContext: container.mainContext)
@@ -58,6 +60,15 @@ struct QuestForgeApp: App {
         engine.checkSnoozeExpiry()
         engine.checkOverdue()
         orbitAlertCoordinator.refreshSoon(modelContext: container.mainContext)
+    }
+}
+
+@Observable
+final class QuestForgeQuestRefreshState {
+    var questDataRevision = 0
+
+    func bumpQuestDataRevision() {
+        questDataRevision += 1
     }
 }
 

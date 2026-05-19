@@ -7,6 +7,7 @@ import UIKit
 
 struct SettingsView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(QuestForgeQuestRefreshState.self) private var questRefreshState
     @State private var showingCalendarImportSheet = false
     @State private var iCloudSyncStatus = ICloudSyncDiagnosticStatus.notChecked
     @State private var manualSyncStatus = ManualICloudSyncStatus.notStarted
@@ -45,6 +46,8 @@ struct SettingsView: View {
                         )
                     }
                     .disabled(isManualSyncRunning)
+
+                    manualSyncCompactFeedback()
 
                     switch iCloudSyncStatus {
                     case .notChecked:
@@ -137,6 +140,13 @@ struct SettingsView: View {
                 result: result,
                 applicationResult: applicationResult
             ))
+
+            let appliedLocalChangeCount = applicationResult.insertedCount
+                + applicationResult.updatedCount
+                + applicationResult.deletedCount
+            if appliedLocalChangeCount > 0 {
+                questRefreshState.bumpQuestDataRevision()
+            }
         } catch {
             manualSyncStatus = .failed(message: error.localizedDescription)
         }
@@ -183,6 +193,56 @@ struct SettingsView: View {
         #else
         return "Apple"
         #endif
+    }
+
+    @ViewBuilder
+    private func manualSyncCompactFeedback() -> some View {
+        switch manualSyncStatus {
+        case .notStarted:
+            EmptyView()
+        case .running:
+            compactSyncStatusRow(
+                title: "Sync running",
+                detail: "Checking iCloud and applying local updates.",
+                systemImage: "arrow.triangle.2.circlepath.icloud",
+                tint: .secondary
+            )
+        case let .completed(summary):
+            compactSyncStatusRow(
+                title: "Sync complete",
+                detail: summary.compactStatusText,
+                systemImage: summary.localApplicationBlockedByConflicts ? "exclamationmark.triangle.fill" : "checkmark.icloud.fill",
+                tint: summary.localApplicationBlockedByConflicts ? .orange : .green
+            )
+        case let .failed(message):
+            compactSyncStatusRow(
+                title: "Sync failed",
+                detail: message,
+                systemImage: "xmark.icloud.fill",
+                tint: .red
+            )
+        }
+    }
+
+    private func compactSyncStatusRow(
+        title: String,
+        detail: String,
+        systemImage: String,
+        tint: Color
+    ) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.callout.weight(.semibold))
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+        } icon: {
+            Image(systemName: systemImage)
+                .foregroundStyle(tint)
+        }
     }
 
     @ViewBuilder
@@ -281,6 +341,20 @@ private struct ManualICloudSyncSummary: Equatable {
     var tombstoneConflictCount: Int
     var warningNotes: [String]
     var conflictNotes: [String]
+
+    var compactStatusText: String {
+        if localApplicationBlockedByConflicts {
+            return "Application blocked by conflicts. \(pendingLocalUpdatePlanCount) pending local updates."
+        }
+
+        let changeText = "\(insertedLocalQuestCount) inserted, \(updatedLocalQuestCount) updated, \(deletedLocalQuestCount) deleted"
+        let noteCount = warningNotes.count + conflictNotes.count
+        guard noteCount > 0 else {
+            return changeText
+        }
+
+        return "\(changeText). \(noteCount) note\(noteCount == 1 ? "" : "s")."
+    }
 
     var localApplicationStatus: String {
         if localApplicationBlockedByConflicts {
