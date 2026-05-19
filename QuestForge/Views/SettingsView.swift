@@ -1,10 +1,16 @@
 import SwiftData
 import SwiftUI
 
+#if os(iOS)
+import UIKit
+#endif
+
 struct SettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var showingCalendarImportSheet = false
     @State private var iCloudSyncStatus = ICloudSyncDiagnosticStatus.notChecked
+    @State private var manualSyncStatus = ManualICloudSyncStatus.notStarted
+    @State private var isManualSyncRunning = false
 
     var body: some View {
         NavigationStack {
@@ -30,6 +36,16 @@ struct SettingsView: View {
                         Label("Prepare Sync Folders", systemImage: "folder.badge.plus")
                     }
 
+                    Button {
+                        performManualICloudSync()
+                    } label: {
+                        Label(
+                            isManualSyncRunning ? "Manual Sync Running" : "Manual Sync Now",
+                            systemImage: "arrow.triangle.2.circlepath.icloud"
+                        )
+                    }
+                    .disabled(isManualSyncRunning)
+
                     switch iCloudSyncStatus {
                     case .notChecked:
                         EmptyView()
@@ -41,6 +57,18 @@ struct SettingsView: View {
                         iCloudSyncPathRow(title: "Backups", path: backupFolderPath)
                     case let .unavailable(message):
                         LabeledContent("Container", value: "Unavailable")
+                        iCloudSyncPathRow(title: "Error", path: message)
+                    }
+
+                    switch manualSyncStatus {
+                    case .notStarted:
+                        EmptyView()
+                    case .running:
+                        LabeledContent("Manual Sync", value: "Running")
+                    case let .completed(summary):
+                        manualSyncResultRows(summary)
+                    case let .failed(message):
+                        LabeledContent("Manual Sync", value: "Failed")
                         iCloudSyncPathRow(title: "Error", path: message)
                     }
                 }
@@ -67,6 +95,79 @@ struct SettingsView: View {
         }
     }
 
+    private func performManualICloudSync() {
+        guard !isManualSyncRunning else { return }
+
+        isManualSyncRunning = true
+        manualSyncStatus = .running
+
+        do {
+            let locations = try QuestSyncLocationResolver().resolveLocations(createDirectories: true)
+            let quests = try modelContext.fetch(FetchDescriptor<Quest>(sortBy: [SortDescriptor(\Quest.createdAt)]))
+            let result = try QuestSyncService().performManualSync(
+                localQuests: quests,
+                device: makeSyncDeviceInfo(),
+                syncFileURL: locations.syncFileURL,
+                backupFolderURL: locations.backupFolderURL,
+                sourceLabel: "settings_manual_sync"
+            )
+            let syncFileExists = QuestSyncFileStore().syncFileExists(at: locations.syncFileURL)
+
+            iCloudSyncStatus = .available(
+                syncFilePath: locations.syncFileURL.path,
+                backupFolderPath: locations.backupFolderURL.path,
+                syncFileExists: syncFileExists,
+                preparedFolders: true
+            )
+            manualSyncStatus = .completed(ManualICloudSyncSummary(result: result))
+        } catch {
+            manualSyncStatus = .failed(message: error.localizedDescription)
+        }
+
+        isManualSyncRunning = false
+    }
+
+    private func makeSyncDeviceInfo() -> QuestSyncDeviceInfo {
+        let defaultsKey = "QuestForgeManualSyncDeviceId"
+        let defaults = UserDefaults.standard
+        let deviceId: String
+
+        if let existingDeviceId = defaults.string(forKey: defaultsKey), !existingDeviceId.isEmpty {
+            deviceId = existingDeviceId
+        } else {
+            let newDeviceId = UUID().uuidString
+            defaults.set(newDeviceId, forKey: defaultsKey)
+            deviceId = newDeviceId
+        }
+
+        return QuestSyncDeviceInfo(
+            deviceId: deviceId,
+            deviceName: syncDeviceName(),
+            platform: syncPlatformName(),
+            appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+        )
+    }
+
+    private func syncDeviceName() -> String {
+        #if os(macOS)
+        return Host.current().localizedName ?? ProcessInfo.processInfo.hostName
+        #elseif os(iOS)
+        return UIDevice.current.name
+        #else
+        return ProcessInfo.processInfo.hostName
+        #endif
+    }
+
+    private func syncPlatformName() -> String {
+        #if os(macOS)
+        return "macOS"
+        #elseif os(iOS)
+        return "iOS"
+        #else
+        return "Apple"
+        #endif
+    }
+
     @ViewBuilder
     private func iCloudSyncPathRow(title: String, path: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -76,6 +177,45 @@ struct SettingsView: View {
             Text(path)
                 .font(.caption2)
                 .textSelection(.enabled)
+        }
+    }
+
+    @ViewBuilder
+    private func manualSyncResultRows(_ summary: ManualICloudSyncSummary) -> some View {
+        LabeledContent("Manual Sync", value: "Complete")
+        LabeledContent("First Sync", value: summary.isFirstSync ? "Yes" : "No")
+        LabeledContent("Local Count", value: "\(summary.localQuestCount)")
+        LabeledContent("Cloud Count", value: "\(summary.cloudQuestCount)")
+        LabeledContent("Merged Count", value: "\(summary.mergedQuestCount)")
+        LabeledContent("Added From Local", value: "\(summary.addedFromLocalCount)")
+        LabeledContent("Added From Cloud", value: "\(summary.addedFromCloudCount)")
+        LabeledContent("Pending Local Updates", value: "\(summary.pendingLocalUpdatePlanCount)")
+        iCloudSyncPathRow(title: "Sync File", path: summary.syncFilePath)
+
+        if let backupPath = summary.backupPath {
+            iCloudSyncPathRow(title: "Backup Created", path: backupPath)
+        }
+
+        if !summary.warningNotes.isEmpty {
+            manualSyncNotes(title: "Warnings", notes: summary.warningNotes)
+        }
+
+        if !summary.conflictNotes.isEmpty {
+            manualSyncNotes(title: "Conflicts", notes: summary.conflictNotes)
+        }
+    }
+
+    @ViewBuilder
+    private func manualSyncNotes(title: String, notes: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            ForEach(notes, id: \.self) { note in
+                Text(note)
+                    .font(.caption2)
+                    .textSelection(.enabled)
+            }
         }
     }
 }
@@ -89,4 +229,39 @@ private enum ICloudSyncDiagnosticStatus: Equatable {
         preparedFolders: Bool
     )
     case unavailable(message: String)
+}
+
+private enum ManualICloudSyncStatus: Equatable {
+    case notStarted
+    case running
+    case completed(ManualICloudSyncSummary)
+    case failed(message: String)
+}
+
+private struct ManualICloudSyncSummary: Equatable {
+    var syncFilePath: String
+    var backupPath: String?
+    var isFirstSync: Bool
+    var localQuestCount: Int
+    var cloudQuestCount: Int
+    var mergedQuestCount: Int
+    var addedFromLocalCount: Int
+    var addedFromCloudCount: Int
+    var pendingLocalUpdatePlanCount: Int
+    var warningNotes: [String]
+    var conflictNotes: [String]
+
+    init(result: QuestSyncManualSyncResult) {
+        syncFilePath = result.syncFileURL.path
+        backupPath = result.backupURL?.path
+        isFirstSync = result.isFirstSync
+        localQuestCount = result.mergeResult.localQuestCount
+        cloudQuestCount = result.mergeResult.cloudQuestCount
+        mergedQuestCount = result.mergeResult.mergedQuestCount
+        addedFromLocalCount = result.mergeResult.addedFromLocalCount
+        addedFromCloudCount = result.mergeResult.addedFromCloudCount
+        pendingLocalUpdatePlanCount = result.localUpdatePlans.count
+        warningNotes = result.warningNotes
+        conflictNotes = result.conflictNotes
+    }
 }
