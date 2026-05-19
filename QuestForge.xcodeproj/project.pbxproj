@@ -6,7 +6,18 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		6E87DDF02F70654B00F60289 /* QuestForge Satellite Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 6E87DDE62F70654A00F60289 /* QuestForge Satellite Watch App.app */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
+		6E87DDEE2F70654B00F60289 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 6EE83F302F661269000D5EDD /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 6E87DDE52F70654A00F60289;
+			remoteInfo = "QuestForge Satellite Watch App";
+		};
 		6EF0A9012F71000100D5EDD /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 6EE83F302F661269000D5EDD /* Project object */;
@@ -16,12 +27,32 @@
 		};
 /* End PBXContainerItemProxy section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		6E87DDF42F70654B00F60289 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				6E87DDF02F70654B00F60289 /* QuestForge Satellite Watch App.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		6E87DDE62F70654A00F60289 /* QuestForge Satellite Watch App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "QuestForge Satellite Watch App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		6EE83F382F661269000D5EDD /* QuestForge.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = QuestForge.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		6EF0A9022F71000100D5EDD /* QuestForgeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = QuestForgeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		6E87DDE72F70654A00F60289 /* QuestForge Satellite Watch App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "QuestForge Satellite Watch App";
+			sourceTree = "<group>";
+		};
 		6EE83F3A2F661269000D5EDD /* QuestForge */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = QuestForge;
@@ -35,6 +66,13 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		6E87DDE32F70654A00F60289 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		6EE83F352F661269000D5EDD /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -56,6 +94,7 @@
 			isa = PBXGroup;
 			children = (
 				6EE83F3A2F661269000D5EDD /* QuestForge */,
+				6E87DDE72F70654A00F60289 /* QuestForge Satellite Watch App */,
 				6EF0A9032F71000100D5EDD /* QuestForgeTests */,
 				6EE83F392F661269000D5EDD /* Products */,
 			);
@@ -65,6 +104,7 @@
 			isa = PBXGroup;
 			children = (
 				6EE83F382F661269000D5EDD /* QuestForge.app */,
+				6E87DDE62F70654A00F60289 /* QuestForge Satellite Watch App.app */,
 				6EF0A9022F71000100D5EDD /* QuestForgeTests.xctest */,
 			);
 			name = Products;
@@ -73,6 +113,28 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		6E87DDE52F70654A00F60289 /* QuestForge Satellite Watch App */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 6E87DDF12F70654B00F60289 /* Build configuration list for PBXNativeTarget "QuestForge Satellite Watch App" */;
+			buildPhases = (
+				6E87DDE22F70654A00F60289 /* Sources */,
+				6E87DDE32F70654A00F60289 /* Frameworks */,
+				6E87DDE42F70654A00F60289 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				6E87DDE72F70654A00F60289 /* QuestForge Satellite Watch App */,
+			);
+			name = "QuestForge Satellite Watch App";
+			packageProductDependencies = (
+			);
+			productName = "QuestForge Satellite Watch App";
+			productReference = 6E87DDE62F70654A00F60289 /* QuestForge Satellite Watch App.app */;
+			productType = "com.apple.product-type.application";
+		};
 		6EE83F372F661269000D5EDD /* QuestForge */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 6EE83F432F66126A000D5EDD /* Build configuration list for PBXNativeTarget "QuestForge" */;
@@ -80,10 +142,12 @@
 				6EE83F342F661269000D5EDD /* Sources */,
 				6EE83F352F661269000D5EDD /* Frameworks */,
 				6EE83F362F661269000D5EDD /* Resources */,
+				6E87DDF42F70654B00F60289 /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				6E87DDEF2F70654B00F60289 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				6EE83F3A2F661269000D5EDD /* QuestForge */,
@@ -128,6 +192,9 @@
 				LastSwiftUpdateCheck = 2630;
 				LastUpgradeCheck = 2630;
 				TargetAttributes = {
+					6E87DDE52F70654A00F60289 = {
+						CreatedOnToolsVersion = 26.3;
+					};
 					6EE83F372F661269000D5EDD = {
 						CreatedOnToolsVersion = 26.3;
 					};
@@ -152,12 +219,20 @@
 			projectRoot = "";
 			targets = (
 				6EE83F372F661269000D5EDD /* QuestForge */,
+				6E87DDE52F70654A00F60289 /* QuestForge Satellite Watch App */,
 				6EF0A9052F71000100D5EDD /* QuestForgeTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		6E87DDE42F70654A00F60289 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		6EE83F362F661269000D5EDD /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -175,6 +250,13 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		6E87DDE22F70654A00F60289 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		6EE83F342F661269000D5EDD /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -192,6 +274,12 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		6E87DDEF2F70654B00F60289 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			platformFilter = ios;
+			target = 6E87DDE52F70654A00F60289 /* QuestForge Satellite Watch App */;
+			targetProxy = 6E87DDEE2F70654B00F60289 /* PBXContainerItemProxy */;
+		};
 		6EF0A9092F71000100D5EDD /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 6EE83F372F661269000D5EDD /* QuestForge */;
@@ -200,6 +288,72 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		6E87DDF22F70654B00F60289 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = CTXGPX7XTR;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "QuestForge Satellite";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = FleatCo.QuestForge;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = FleatCo.QuestForge.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.2;
+			};
+			name = Debug;
+		};
+		6E87DDF32F70654B00F60289 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = CTXGPX7XTR;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "QuestForge Satellite";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = FleatCo.QuestForge;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = FleatCo.QuestForge.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.2;
+			};
+			name = Release;
+		};
 		6EE83F412F66126A000D5EDD /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -450,6 +604,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		6E87DDF12F70654B00F60289 /* Build configuration list for PBXNativeTarget "QuestForge Satellite Watch App" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6E87DDF22F70654B00F60289 /* Debug */,
+				6E87DDF32F70654B00F60289 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		6EE83F332F661269000D5EDD /* Build configuration list for PBXProject "QuestForge" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
