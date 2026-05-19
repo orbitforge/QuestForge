@@ -39,7 +39,7 @@ struct BacklogView: View {
                             subtitle: pendingOrbits.isEmpty ? "No pending orbits waiting in reserve" : "Pending orbits ready to activate",
                             accent: QuestForgePalette.accent
                         )
-                        .listRowInsets(EdgeInsets(top: 12, leading: 2, bottom: 6, trailing: 2))
+                        .listRowInsets(QuestForgeScreenLayout.sectionHeaderInsets(using: appearance))
                         .listRowBackground(Color.clear)
 
                         if pendingOrbits.isEmpty {
@@ -47,7 +47,7 @@ struct BacklogView: View {
                         } else {
                             ForEach(pendingOrbits) { orbit in
                                 PendingOrbitRowView(orbit: orbit)
-                                    .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
+                                    .listRowInsets(QuestForgeScreenLayout.rowInsets(using: appearance))
                                     .listRowBackground(Color.clear)
                                     .swipeActions(edge: .leading, allowsFullSwipe: false) {
                                         Button {
@@ -75,7 +75,7 @@ struct BacklogView: View {
                             subtitle: snoozedQuests.isEmpty ? "No resting quests right now" : "Quests waiting to wake back up",
                             accent: QuestForgePalette.glow
                         )
-                        .listRowInsets(EdgeInsets(top: 12, leading: 2, bottom: 6, trailing: 2))
+                        .listRowInsets(QuestForgeScreenLayout.sectionHeaderInsets(using: appearance))
                         .listRowBackground(Color.clear)
 
                         if snoozedQuests.isEmpty {
@@ -93,7 +93,7 @@ struct BacklogView: View {
                                         snoozeWakeTime(for: quest, alignment: .leading)
                                     }
                                 }
-                                .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
+                                .listRowInsets(QuestForgeScreenLayout.rowInsets(using: appearance))
                                 .listRowBackground(Color.clear)
                                 .swipeActions {
                                     Button {
@@ -113,7 +113,7 @@ struct BacklogView: View {
                             subtitle: retiredQuests.isEmpty ? "No retired quests" : "Archived quests you can restore later",
                             accent: QuestForgePalette.warning
                         )
-                        .listRowInsets(EdgeInsets(top: 12, leading: 2, bottom: 6, trailing: 2))
+                        .listRowInsets(QuestForgeScreenLayout.sectionHeaderInsets(using: appearance))
                         .listRowBackground(Color.clear)
 
                         if retiredQuests.isEmpty {
@@ -121,7 +121,7 @@ struct BacklogView: View {
                         } else {
                             ForEach(retiredQuests) { quest in
                                 QuestCardView(quest: quest, isDimmed: true)
-                                    .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
+                                    .listRowInsets(QuestForgeScreenLayout.rowInsets(using: appearance))
                                     .listRowBackground(Color.clear)
                                     .swipeActions(edge: .leading) {
                                         Button {
@@ -142,8 +142,7 @@ struct BacklogView: View {
                         }
                     }
                 }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
+                .questForgeDarkListStyle()
                 .navigationTitle("Staging")
             }
         }
@@ -204,7 +203,7 @@ struct BacklogView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(appearance.spacing(QuestForgeSpacing.large))
             .questForgeCardStyle()
-            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+            .listRowInsets(QuestForgeScreenLayout.rowInsets(using: appearance, top: 0, bottom: 0))
             .listRowBackground(Color.clear)
     }
 

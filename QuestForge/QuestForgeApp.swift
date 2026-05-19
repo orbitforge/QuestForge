@@ -112,6 +112,7 @@ struct MainTabView: View {
 
 struct StatsView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(QuestForgeAppearanceSettings.self) private var appearance
 
     private var xpEngine: XPEngine {
         XPEngine(modelContext: modelContext)
@@ -119,11 +120,22 @@ struct StatsView: View {
     
     var body: some View {
         NavigationStack {
-            List {
-                Section("XP Progress") {
-                    StatRow(label: "Daily XP", value: "\(xpEngine.getDailyXP())")
-                    StatRow(label: "Weekly XP", value: "\(xpEngine.getWeeklyXP())")
+            ZStack {
+                QuestForgeBackground()
+
+                List {
+                    Section {
+                        StatRow(label: "Daily XP", value: "\(xpEngine.getDailyXP())")
+                        StatRow(label: "Weekly XP", value: "\(xpEngine.getWeeklyXP())")
+                    } header: {
+                        Text("XP Progress")
+                            .font(QuestForgeTypography.meta(using: appearance))
+                            .foregroundStyle(QuestForgePalette.gold)
+                    }
+                    .listRowInsets(QuestForgeScreenLayout.rowInsets(using: appearance))
+                    .listRowBackground(QuestForgePalette.surface)
                 }
+                .questForgeDarkListStyle()
             }
             .navigationTitle("Stats")
         }
@@ -136,8 +148,11 @@ struct StatRow: View {
     var body: some View {
         HStack {
             Text(label)
+                .foregroundStyle(QuestForgePalette.textSecondary)
             Spacer()
-            Text(value).bold()
+            Text(value)
+                .foregroundStyle(QuestForgePalette.textPrimary)
+                .bold()
         }
     }
 }

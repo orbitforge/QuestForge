@@ -194,6 +194,34 @@ enum QuestForgeRadius {
     static let panel: CGFloat = 24
 }
 
+enum QuestForgeScreenLayout {
+    static func rowInsets(
+        using appearance: QuestForgeAppearanceSettings,
+        top: CGFloat = 6,
+        bottom: CGFloat = 6
+    ) -> EdgeInsets {
+        EdgeInsets(
+            top: top,
+            leading: appearance.spacing(QuestForgeSpacing.large),
+            bottom: bottom,
+            trailing: appearance.spacing(QuestForgeSpacing.large)
+        )
+    }
+
+    static func sectionHeaderInsets(
+        using appearance: QuestForgeAppearanceSettings,
+        top: CGFloat = 12,
+        bottom: CGFloat = 6
+    ) -> EdgeInsets {
+        EdgeInsets(
+            top: top,
+            leading: appearance.spacing(QuestForgeSpacing.large) + 2,
+            bottom: bottom,
+            trailing: appearance.spacing(QuestForgeSpacing.large) + 2
+        )
+    }
+}
+
 enum QuestForgeTypography {
     static func hero(using appearance: QuestForgeAppearanceSettings) -> Font {
         appearance.font(for: .hero)
@@ -270,8 +298,23 @@ struct QuestForgeCardModifier: ViewModifier {
     }
 }
 
+struct QuestForgeDarkListModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(Color.clear)
+            .foregroundStyle(QuestForgePalette.textPrimary)
+            .tint(QuestForgePalette.accent)
+    }
+}
+
 extension View {
     func questForgeCardStyle() -> some View {
         modifier(QuestForgeCardModifier())
+    }
+
+    func questForgeDarkListStyle() -> some View {
+        modifier(QuestForgeDarkListModifier())
     }
 }

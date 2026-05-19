@@ -8,6 +8,7 @@ import UIKit
 struct SettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(QuestForgeQuestRefreshState.self) private var questRefreshState
+    @Environment(QuestForgeAppearanceSettings.self) private var appearance
     @State private var showingCalendarImportSheet = false
     @State private var iCloudSyncStatus = ICloudSyncDiagnosticStatus.notChecked
     @State private var manualSyncStatus = ManualICloudSyncStatus.notStarted
@@ -17,72 +18,94 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section("Calendar") {
-                    Button {
-                        showingCalendarImportSheet = true
-                    } label: {
-                        Label("Import from Calendar", systemImage: "calendar.badge.plus")
-                    }
-                }
+            ZStack {
+                QuestForgeBackground()
 
-                Section("iCloud Sync") {
-                    Button {
-                        checkICloudSyncStorage(createDirectories: false)
-                    } label: {
-                        Label("Check iCloud Sync Storage", systemImage: "icloud")
-                    }
-
-                    Button {
-                        checkICloudSyncStorage(createDirectories: true)
-                    } label: {
-                        Label("Prepare Sync Folders", systemImage: "folder.badge.plus")
-                    }
-
-                    Button {
-                        startManualICloudSync()
-                    } label: {
-                        Label(
-                            isManualSyncRunning ? "Manual Sync Running" : "Manual Sync Now",
-                            systemImage: "arrow.triangle.2.circlepath.icloud"
-                        )
-                    }
-                    .disabled(isManualSyncRunning)
-
-                    manualSyncCompactFeedback()
-
-                    switch iCloudSyncStatus {
-                    case .notChecked:
-                        EmptyView()
-                    case let .available(syncFilePath, backupFolderPath, syncFileExists, preparedFolders):
-                        LabeledContent("Container", value: "Available")
-                        LabeledContent("Sync File Exists", value: syncFileExists ? "Yes" : "No")
-                        LabeledContent("Folders Prepared", value: preparedFolders ? "Yes" : "No")
-                        iCloudSyncPathRow(title: "Sync File", path: syncFilePath)
-                        iCloudSyncPathRow(title: "Backups", path: backupFolderPath)
-                    case let .unavailable(message):
-                        LabeledContent("Container", value: "Unavailable")
-                        iCloudSyncPathRow(title: "Error", path: message)
-                    }
-
-                    switch manualSyncStatus {
-                    case .notStarted:
-                        EmptyView()
-                    case .running(_):
-                        LabeledContent("Manual Sync", value: "Running")
-                    case let .completed(summary, _):
-                        manualSyncResultRows(summary)
-                    case let .failed(message, _):
-                        LabeledContent("Manual Sync", value: "Failed")
-                        if let lastSuccessfulManualSyncAt {
-                            LabeledContent("Last Successful Sync", value: manualSyncTimestampText(lastSuccessfulManualSyncAt))
+                List {
+                    Section {
+                        Button {
+                            showingCalendarImportSheet = true
+                        } label: {
+                            Label("Import from Calendar", systemImage: "calendar.badge.plus")
+                                .foregroundStyle(QuestForgePalette.textPrimary)
                         }
-                        if let lastFailedManualSyncAt {
-                            LabeledContent("Last Failed Sync", value: manualSyncTimestampText(lastFailedManualSyncAt))
-                        }
-                        iCloudSyncPathRow(title: "Error", path: message)
+                    } header: {
+                        Text("Calendar")
+                            .font(QuestForgeTypography.meta(using: appearance))
+                            .foregroundStyle(QuestForgePalette.gold)
                     }
+                    .listRowInsets(QuestForgeScreenLayout.rowInsets(using: appearance))
+                    .listRowBackground(QuestForgePalette.surface)
+
+                    Section {
+                        Button {
+                            checkICloudSyncStorage(createDirectories: false)
+                        } label: {
+                            Label("Check iCloud Sync Storage", systemImage: "icloud")
+                                .foregroundStyle(QuestForgePalette.textPrimary)
+                        }
+
+                        Button {
+                            checkICloudSyncStorage(createDirectories: true)
+                        } label: {
+                            Label("Prepare Sync Folders", systemImage: "folder.badge.plus")
+                                .foregroundStyle(QuestForgePalette.textPrimary)
+                        }
+
+                        Button {
+                            startManualICloudSync()
+                        } label: {
+                            Label(
+                                isManualSyncRunning ? "Manual Sync Running" : "Manual Sync Now",
+                                systemImage: "arrow.triangle.2.circlepath.icloud"
+                            )
+                            .foregroundStyle(isManualSyncRunning ? QuestForgePalette.textMuted : QuestForgePalette.textPrimary)
+                        }
+                        .disabled(isManualSyncRunning)
+
+                        manualSyncCompactFeedback()
+
+                        switch iCloudSyncStatus {
+                        case .notChecked:
+                            EmptyView()
+                        case let .available(syncFilePath, backupFolderPath, syncFileExists, preparedFolders):
+                            LabeledContent("Container", value: "Available")
+                            LabeledContent("Sync File Exists", value: syncFileExists ? "Yes" : "No")
+                            LabeledContent("Folders Prepared", value: preparedFolders ? "Yes" : "No")
+                            iCloudSyncPathRow(title: "Sync File", path: syncFilePath)
+                            iCloudSyncPathRow(title: "Backups", path: backupFolderPath)
+                        case let .unavailable(message):
+                            LabeledContent("Container", value: "Unavailable")
+                            iCloudSyncPathRow(title: "Error", path: message)
+                        }
+
+                        switch manualSyncStatus {
+                        case .notStarted:
+                            EmptyView()
+                        case .running(_):
+                            LabeledContent("Manual Sync", value: "Running")
+                        case let .completed(summary, _):
+                            manualSyncResultRows(summary)
+                        case let .failed(message, _):
+                            LabeledContent("Manual Sync", value: "Failed")
+                            if let lastSuccessfulManualSyncAt {
+                                LabeledContent("Last Successful Sync", value: manualSyncTimestampText(lastSuccessfulManualSyncAt))
+                            }
+                            if let lastFailedManualSyncAt {
+                                LabeledContent("Last Failed Sync", value: manualSyncTimestampText(lastFailedManualSyncAt))
+                            }
+                            iCloudSyncPathRow(title: "Error", path: message)
+                        }
+                    } header: {
+                        Text("iCloud Sync")
+                            .font(QuestForgeTypography.meta(using: appearance))
+                            .foregroundStyle(QuestForgePalette.gold)
+                    }
+                    .listRowInsets(QuestForgeScreenLayout.rowInsets(using: appearance))
+                    .listRowBackground(QuestForgePalette.surface)
+                    .foregroundStyle(QuestForgePalette.textPrimary)
                 }
+                .questForgeDarkListStyle()
             }
             .navigationTitle("Settings")
             .sheet(isPresented: $showingCalendarImportSheet) {
@@ -265,13 +288,14 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.callout.weight(.semibold))
+                    .foregroundStyle(QuestForgePalette.textPrimary)
                 Text(detail)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(QuestForgePalette.textSecondary)
                     .lineLimit(3)
                 Text(timestampText)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(QuestForgePalette.textSecondary)
             }
         } icon: {
             Image(systemName: systemImage)
@@ -295,9 +319,10 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(QuestForgePalette.textSecondary)
             Text(path)
                 .font(.caption2)
+                .foregroundStyle(QuestForgePalette.textPrimary)
                 .textSelection(.enabled)
         }
     }
@@ -342,10 +367,11 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(QuestForgePalette.textSecondary)
             ForEach(notes, id: \.self) { note in
                 Text(note)
                     .font(.caption2)
+                    .foregroundStyle(QuestForgePalette.textPrimary)
                     .textSelection(.enabled)
             }
         }

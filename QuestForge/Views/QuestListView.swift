@@ -100,7 +100,7 @@ private struct QuestListContent: View {
                             activeCount: activeQuests.count,
                             overdueCount: overdueQuests.count
                         )
-                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                        .listRowInsets(QuestForgeScreenLayout.rowInsets(using: appearance, top: 0, bottom: 0))
                         .listRowBackground(Color.clear)
                     }
 
@@ -110,7 +110,7 @@ private struct QuestListContent: View {
                             selectedCategory: $selectedCategory,
                             sortOrder: $sortOrder
                         )
-                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                        .listRowInsets(QuestForgeScreenLayout.rowInsets(using: appearance, top: 0, bottom: 0))
                         .listRowBackground(Color.clear)
                     }
 
@@ -124,7 +124,7 @@ private struct QuestListContent: View {
                             onRemoveQuest: removeQuestFromOrbit(_:),
                             onArchiveOrbit: archiveActiveOrbit
                         )
-                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                        .listRowInsets(QuestForgeScreenLayout.rowInsets(using: appearance, top: 0, bottom: 0))
                         .listRowBackground(Color.clear)
                     }
 
@@ -135,7 +135,7 @@ private struct QuestListContent: View {
                                 subtitle: "Urgent quests that need attention",
                                 accent: QuestForgePalette.danger
                             )
-                            .listRowInsets(EdgeInsets(top: 10, leading: 2, bottom: 6, trailing: 2))
+                            .listRowInsets(QuestForgeScreenLayout.sectionHeaderInsets(using: appearance, top: 10, bottom: 6))
                             .listRowBackground(Color.clear)
 
                             ForEach(overdueQuests) { quest in
@@ -150,7 +150,7 @@ private struct QuestListContent: View {
                             subtitle: activeQuests.isEmpty ? "Nothing in progress right now" : "\(activeQuests.count) quests currently underway",
                             accent: QuestForgePalette.accent
                         )
-                        .listRowInsets(EdgeInsets(top: 10, leading: 2, bottom: 6, trailing: 2))
+                        .listRowInsets(QuestForgeScreenLayout.sectionHeaderInsets(using: appearance, top: 10, bottom: 6))
                         .listRowBackground(Color.clear)
 
                         if activeQuests.isEmpty {
@@ -158,7 +158,7 @@ private struct QuestListContent: View {
                                 title: "No active quests",
                                 subtitle: "Forge a new mission to start earning progress and XP."
                             )
-                            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                            .listRowInsets(QuestForgeScreenLayout.rowInsets(using: appearance, top: 0, bottom: 0))
                             .listRowBackground(Color.clear)
                         } else {
                             ForEach(activeQuests) { quest in
@@ -174,7 +174,7 @@ private struct QuestListContent: View {
                                 subtitle: "Recent victories from your campaign log",
                                 accent: QuestForgePalette.gold
                             )
-                            .listRowInsets(EdgeInsets(top: 10, leading: 2, bottom: 6, trailing: 2))
+                            .listRowInsets(QuestForgeScreenLayout.sectionHeaderInsets(using: appearance, top: 10, bottom: 6))
                             .listRowBackground(Color.clear)
 
                             ForEach(recentlyCompletedQuests) { quest in
@@ -182,14 +182,13 @@ private struct QuestListContent: View {
                                     QuestCardView(quest: quest, isDimmed: true)
                                 }
                                 .buttonStyle(.plain)
-                                .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
+                                .listRowInsets(QuestForgeScreenLayout.rowInsets(using: appearance))
                                 .listRowBackground(Color.clear)
                             }
                         }
                     }
                 }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
+                .questForgeDarkListStyle()
                 .navigationTitle("Quests")
                 .navigationBarTitleDisplayMode(.inline)
                 .sheet(isPresented: $showingCreateSheet) {
@@ -248,7 +247,7 @@ private struct QuestListContent: View {
             QuestCardView(quest: quest, isDimmed: isDimmed)
         }
         .buttonStyle(.plain)
-        .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
+        .listRowInsets(QuestForgeScreenLayout.rowInsets(using: appearance))
         .listRowBackground(Color.clear)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
