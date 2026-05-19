@@ -30,6 +30,7 @@ struct QuestForgeApp: App {
     var body: some Scene {
         WindowGroup {
             MainTabView()
+                .preferredColorScheme(.dark)
                 .modelContainer(container)
                 .environment(appearanceSettings)
                 .environment(questRefreshState)
