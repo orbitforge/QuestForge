@@ -302,6 +302,7 @@ struct QuestForgeDarkListModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .listStyle(.plain)
+            .environment(\.colorScheme, .dark)
             .scrollContentBackground(.hidden)
             .background(Color.clear)
             .foregroundStyle(QuestForgePalette.textPrimary)
