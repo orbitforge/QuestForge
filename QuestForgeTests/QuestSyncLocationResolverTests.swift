@@ -5,7 +5,7 @@ final class QuestSyncLocationResolverTests: XCTestCase {
     func testBuildsExpectedICloudSyncPathsFromInjectedContainerURL() throws {
         let containerURL = URL(fileURLWithPath: "/tmp/QuestForgeLocationResolverTests/iCloud.FleatCo.QuestForge", isDirectory: true)
         let resolver = QuestSyncLocationResolver(
-            ubiquityContainerURLProvider: { containerURL }
+            ubiquityContainerURLProvider: { _ in containerURL }
         )
 
         let locations = try resolver.resolveLocations()
@@ -25,7 +25,7 @@ final class QuestSyncLocationResolverTests: XCTestCase {
         let tempFolder = try makeTempFolder()
         let containerURL = tempFolder.appendingPathComponent("iCloud.FleatCo.QuestForge", isDirectory: true)
         let resolver = QuestSyncLocationResolver(
-            ubiquityContainerURLProvider: { containerURL }
+            ubiquityContainerURLProvider: { _ in containerURL }
         )
 
         let locations = try resolver.resolveLocations(createDirectories: false)
@@ -38,7 +38,7 @@ final class QuestSyncLocationResolverTests: XCTestCase {
         let tempFolder = try makeTempFolder()
         let containerURL = tempFolder.appendingPathComponent("iCloud.FleatCo.QuestForge", isDirectory: true)
         let resolver = QuestSyncLocationResolver(
-            ubiquityContainerURLProvider: { containerURL }
+            ubiquityContainerURLProvider: { _ in containerURL }
         )
 
         let locations = try resolver.resolveLocations(createDirectories: true)
@@ -50,7 +50,7 @@ final class QuestSyncLocationResolverTests: XCTestCase {
 
     func testUnavailableICloudContainerReturnsClearError() {
         let resolver = QuestSyncLocationResolver(
-            ubiquityContainerURLProvider: { nil }
+            ubiquityContainerURLProvider: { _ in nil }
         )
 
         XCTAssertThrowsError(try resolver.resolveLocations()) { error in
@@ -62,6 +62,22 @@ final class QuestSyncLocationResolverTests: XCTestCase {
             XCTAssertTrue(resolverError.localizedDescription.contains("iCloud sync container is unavailable"))
             XCTAssertTrue(resolverError.localizedDescription.contains("iCloud Documents capability"))
         }
+    }
+
+    func testResolveRequestsExplicitQuestForgeICloudContainerIdentifier() throws {
+        let containerURL = URL(fileURLWithPath: "/tmp/QuestForgeLocationResolverTests/iCloud.FleatCo.QuestForge", isDirectory: true)
+        var requestedContainerIdentifier: String?
+        let resolver = QuestSyncLocationResolver(
+            ubiquityContainerURLProvider: { containerIdentifier in
+                requestedContainerIdentifier = containerIdentifier
+                return containerURL
+            }
+        )
+
+        _ = try resolver.resolveLocations()
+
+        XCTAssertEqual(requestedContainerIdentifier, "iCloud.FleatCo.QuestForge")
+        XCTAssertEqual(QuestSyncLocationResolver.iCloudContainerIdentifier, "iCloud.FleatCo.QuestForge")
     }
 
     private func makeTempFolder() throws -> URL {

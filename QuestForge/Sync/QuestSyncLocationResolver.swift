@@ -1,13 +1,15 @@
 import Foundation
 
 struct QuestSyncLocationResolver {
+    static let iCloudContainerIdentifier = "iCloud.FleatCo.QuestForge"
+
     var fileManager: FileManager
-    var ubiquityContainerURLProvider: () -> URL?
+    var ubiquityContainerURLProvider: (String?) -> URL?
 
     init(
         fileManager: FileManager = .default,
-        ubiquityContainerURLProvider: @escaping () -> URL? = {
-            FileManager.default.url(forUbiquityContainerIdentifier: nil)
+        ubiquityContainerURLProvider: @escaping (String?) -> URL? = { containerIdentifier in
+            FileManager.default.url(forUbiquityContainerIdentifier: containerIdentifier)
         }
     ) {
         self.fileManager = fileManager
@@ -15,7 +17,7 @@ struct QuestSyncLocationResolver {
     }
 
     func resolveLocations(createDirectories: Bool = false) throws -> QuestSyncResolvedLocations {
-        guard let containerURL = ubiquityContainerURLProvider() else {
+        guard let containerURL = ubiquityContainerURLProvider(Self.iCloudContainerIdentifier) else {
             throw QuestSyncLocationResolverError.iCloudContainerUnavailable
         }
 
