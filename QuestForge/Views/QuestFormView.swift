@@ -25,6 +25,7 @@ struct QuestFormView: View {
     @State private var recurrenceDaysOfWeek: Set<Int> = []
     @State private var recurrenceDayOfMonth: Int = 1
     @State private var validationMessage: String?
+    @FocusState private var focusedObjectiveID: String?
     
     init(quest: Quest? = nil) {
         self.quest = quest
@@ -135,6 +136,11 @@ struct QuestFormView: View {
                 Section("Objectives") {
                     ForEach($objectives) { $objective in
                         TextField("Objective text", text: $objective.text)
+                            .focused($focusedObjectiveID, equals: objective.id)
+                            .submitLabel(.next)
+                            .onSubmit {
+                                handleObjectiveSubmit(currentID: objective.id)
+                            }
                     }
                     .onDelete { indices in
                         objectives.remove(atOffsets: indices)
@@ -253,6 +259,24 @@ struct QuestFormView: View {
             recurrenceDaysOfWeek.remove(day)
         } else {
             recurrenceDaysOfWeek.insert(day)
+        }
+    }
+
+    private func handleObjectiveSubmit(currentID: String) {
+        guard let currentIndex = objectives.firstIndex(where: { $0.id == currentID }) else {
+            return
+        }
+
+        let nextIndex = currentIndex + 1
+        if objectives.indices.contains(nextIndex) {
+            focusedObjectiveID = objectives[nextIndex].id
+            return
+        }
+
+        let nextObjective = Objective(text: "")
+        objectives.append(nextObjective)
+        DispatchQueue.main.async {
+            focusedObjectiveID = nextObjective.id
         }
     }
 
