@@ -33,6 +33,7 @@ struct QuestFactoryView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: appearance.spacing(QuestForgeSpacing.large)) {
                         header
+                        platformSupportNotice
                         folderAccess
                         taskDumpEditor
                         actionRow
@@ -60,6 +61,23 @@ struct QuestFactoryView: View {
         }
         .padding(appearance.spacing(QuestForgeSpacing.medium))
         .questForgeCardStyle()
+    }
+
+    @ViewBuilder
+    private var platformSupportNotice: some View {
+        if !canRunLocalFactoryRunner {
+            VStack(alignment: .leading, spacing: appearance.spacing(QuestForgeSpacing.xSmall)) {
+                Label("Local Runner Unavailable On This Platform", systemImage: "exclamationmark.triangle.fill")
+                    .font(QuestForgeTypography.section(using: appearance))
+                    .foregroundStyle(QuestForgePalette.warning)
+
+                Text(platformExecutionNotice)
+                    .font(QuestForgeTypography.meta(using: appearance))
+                    .foregroundStyle(QuestForgePalette.textSecondary)
+            }
+            .padding(appearance.spacing(QuestForgeSpacing.medium))
+            .questForgeCardStyle()
+        }
     }
 
     private var folderAccess: some View {
@@ -141,8 +159,8 @@ struct QuestFactoryView: View {
                         }
                 }
                 .buttonStyle(.plain)
-                .disabled(isRunning)
-                .opacity(isRunning ? 0.55 : 1)
+                .disabled(isRunning || !canRunLocalFactoryRunner)
+                .opacity((isRunning || !canRunLocalFactoryRunner) ? 0.55 : 1)
 
                 Button {
                     clearFactoryOutput()
@@ -195,8 +213,8 @@ struct QuestFactoryView: View {
                         }
                 }
                 .buttonStyle(.plain)
-                .disabled(isRunning)
-                .opacity(isRunning ? 0.55 : 1)
+                .disabled(isRunning || !canRunLocalFactoryRunner)
+                .opacity((isRunning || !canRunLocalFactoryRunner) ? 0.55 : 1)
                 .padding(.top, appearance.spacing(QuestForgeSpacing.xSmall))
             }
             .font(QuestForgeTypography.meta(using: appearance))
@@ -675,6 +693,12 @@ struct QuestFactoryView: View {
     }
 
     private func runProcessSmokeTest() {
+        guard canRunLocalFactoryRunner else {
+            clearFactoryOutput()
+            errorMessage = platformExecutionNotice
+            return
+        }
+
         clearFactoryOutput()
         isRunning = true
         runningDescription = "Executing: /bin/echo hello from QuestForge factory"
@@ -691,6 +715,12 @@ struct QuestFactoryView: View {
     }
 
     private func runQuestFactoryScriptTest() {
+        guard canRunLocalFactoryRunner else {
+            clearFactoryOutput()
+            errorMessage = platformExecutionNotice
+            return
+        }
+
         clearFactoryOutput()
         isRunning = true
         runningDescription = "Executing \(selectedRunMode.displayName): \(questFactoryFolderURL.appendingPathComponent("run_quest_factory.sh").path) --mode \(selectedRunMode.commandLineArgument)"
@@ -763,6 +793,27 @@ struct QuestFactoryView: View {
 
     private func display(_ text: String) -> String {
         text.isEmpty ? "(empty)" : text.trimmingCharacters(in: .newlines)
+    }
+
+    private var canRunLocalFactoryRunner: Bool {
+#if os(macOS)
+        true
+#else
+        false
+#endif
+    }
+
+    private var platformExecutionNotice: String {
+#if os(macOS)
+        "QuestFactory local shell execution is available in macOS debug builds."
+#elseif os(iOS)
+        if ProcessInfo.processInfo.isiOSAppOnMac {
+            return "Running as Designed for iPad on Mac. This debug screen is available, but local QuestFactory script execution requires a true macOS debug build."
+        }
+        return "QuestFactory local shell execution is macOS-only. Use a true macOS debug build to run the local QuestFactory pipeline."
+#else
+        "QuestFactory local shell execution is unavailable on this platform."
+#endif
     }
 
     private func loadGeneratedQuestPreviewIfAvailable(from result: QuestFactoryProcessResult) {

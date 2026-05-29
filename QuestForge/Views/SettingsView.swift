@@ -104,6 +104,27 @@ struct SettingsView: View {
                     .listRowInsets(QuestForgeScreenLayout.rowInsets(using: appearance))
                     .listRowBackground(QuestForgePalette.surface)
                     .foregroundStyle(QuestForgePalette.textPrimary)
+
+#if DEBUG && !os(watchOS)
+                    Section {
+                        NavigationLink {
+                            QuestFactoryView()
+                        } label: {
+                            Label("Quest Factory (Debug)", systemImage: "hammer.fill")
+                                .foregroundStyle(QuestForgePalette.textPrimary)
+                        }
+
+                        Text(factoryDebugAvailabilityText)
+                            .font(QuestForgeTypography.meta(using: appearance))
+                            .foregroundStyle(QuestForgePalette.textSecondary)
+                    } header: {
+                        Text("Developer")
+                            .font(QuestForgeTypography.meta(using: appearance))
+                            .foregroundStyle(QuestForgePalette.gold)
+                    }
+                    .listRowInsets(QuestForgeScreenLayout.rowInsets(using: appearance))
+                    .listRowBackground(QuestForgePalette.surface)
+#endif
                 }
                 .questForgeDarkListStyle()
             }
@@ -244,6 +265,21 @@ struct SettingsView: View {
         return "Apple"
         #endif
     }
+
+#if DEBUG && !os(watchOS)
+    private var factoryDebugAvailabilityText: String {
+#if os(macOS)
+        return "Local QuestFactory runner is available in macOS debug builds."
+#elseif os(iOS)
+        if ProcessInfo.processInfo.isiOSAppOnMac {
+            return "Running as Designed for iPad on Mac. QuestFactory screen is available, but local shell execution remains macOS-only."
+        }
+        return "QuestFactory screen is debug-only here. Local shell execution remains macOS-only."
+#else
+        return "QuestFactory screen is debug-only. Local shell execution remains macOS-only."
+#endif
+    }
+#endif
 
     @ViewBuilder
     private func manualSyncCompactFeedback() -> some View {
