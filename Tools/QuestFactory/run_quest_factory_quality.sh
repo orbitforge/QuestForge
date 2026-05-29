@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="/Users/elbancol/Documents/Xcode/QuestForge/Tools/QuestFactory"
-MLX="/Users/elbancol/Library/Python/3.9/bin/mlx_lm.generate"
+MLX="${MLX:-/Users/elbancol/.local/bin/mlx_lm.generate}"
 
 cd "$ROOT"
 

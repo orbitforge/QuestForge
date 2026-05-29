@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="/Users/elbancol/Documents/Xcode/QuestForge/Tools/QuestFactory"
-MLX="/Users/elbancol/Library/Python/3.9/bin/mlx_lm.generate"
+MLX="${MLX:-/Users/elbancol/.local/bin/mlx_lm.generate}"
 LLAMA3_1_8B="/Users/elbancol/AI/MLX-Models/Llama-3.1-8B-Instruct-4bit"
 FLAVOR_MODEL="/Users/elbancol/AI/MLX-Models/gemma-3-12b-it-4bit"
 
