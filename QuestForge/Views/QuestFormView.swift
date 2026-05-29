@@ -154,7 +154,7 @@ struct QuestFormView: View {
                 }
             }
             .navigationTitle(quest == nil ? "New Quest" : "Edit Quest")
-            .navigationBarTitleDisplayMode(.inline)
+            .questForgeInlineNavigationTitleDisplayMode()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

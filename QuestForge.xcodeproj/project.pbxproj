@@ -45,6 +45,7 @@
 		6E87DDE62F70654A00F60289 /* QuestForge Satellite Watch App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "QuestForge Satellite Watch App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		6EE83F382F661269000D5EDD /* QuestForge.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = QuestForge.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		6EF0A9022F71000100D5EDD /* QuestForgeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = QuestForgeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		7A1C8A4C30B7E10000A10001 /* QuestForgeMacDebug.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = QuestForgeMacDebug.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -87,6 +88,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		7A1C8A4D30B7E10000A10001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -106,6 +114,7 @@
 				6EE83F382F661269000D5EDD /* QuestForge.app */,
 				6E87DDE62F70654A00F60289 /* QuestForge Satellite Watch App.app */,
 				6EF0A9022F71000100D5EDD /* QuestForgeTests.xctest */,
+				7A1C8A4C30B7E10000A10001 /* QuestForgeMacDebug.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -182,6 +191,28 @@
 			productReference = 6EF0A9022F71000100D5EDD /* QuestForgeTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		7A1C8A5030B7E10000A10001 /* QuestForgeMacDebug */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7A1C8A5330B7E10000A10001 /* Build configuration list for PBXNativeTarget "QuestForgeMacDebug" */;
+			buildPhases = (
+				7A1C8A4E30B7E10000A10001 /* Sources */,
+				7A1C8A4D30B7E10000A10001 /* Frameworks */,
+				7A1C8A4F30B7E10000A10001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				6EE83F3A2F661269000D5EDD /* QuestForge */,
+			);
+			name = QuestForgeMacDebug;
+			packageProductDependencies = (
+			);
+			productName = QuestForgeMacDebug;
+			productReference = 7A1C8A4C30B7E10000A10001 /* QuestForgeMacDebug.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -202,6 +233,9 @@
 						CreatedOnToolsVersion = 26.3;
 						TestTargetID = 6EE83F372F661269000D5EDD;
 					};
+					7A1C8A5030B7E10000A10001 = {
+						CreatedOnToolsVersion = 26.3;
+					};
 				};
 			};
 			buildConfigurationList = 6EE83F332F661269000D5EDD /* Build configuration list for PBXProject "QuestForge" */;
@@ -220,6 +254,7 @@
 			targets = (
 				6EE83F372F661269000D5EDD /* QuestForge */,
 				6E87DDE52F70654A00F60289 /* QuestForge Satellite Watch App */,
+				7A1C8A5030B7E10000A10001 /* QuestForgeMacDebug */,
 				6EF0A9052F71000100D5EDD /* QuestForgeTests */,
 			);
 		};
@@ -247,6 +282,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		7A1C8A4F30B7E10000A10001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -265,6 +307,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		6EF0A9072F71000100D5EDD /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7A1C8A4E30B7E10000A10001 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -603,6 +652,70 @@
 			};
 			name = Release;
 		};
+		7A1C8A5130B7E10000A10001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = CTXGPX7XTR;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "QuestForge reads your upcoming calendar events so you can manually import selected ones as orbit markers.";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.2;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = FleatCo.QuestForgeMacDebug;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		7A1C8A5230B7E10000A10001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = CTXGPX7XTR;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "QuestForge reads your upcoming calendar events so you can manually import selected ones as orbit markers.";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.2;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = FleatCo.QuestForgeMacDebug;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -638,6 +751,15 @@
 			buildConfigurations = (
 				6EF0A90A2F71000100D5EDD /* Debug */,
 				6EF0A90B2F71000100D5EDD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		7A1C8A5330B7E10000A10001 /* Build configuration list for PBXNativeTarget "QuestForgeMacDebug" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7A1C8A5130B7E10000A10001 /* Debug */,
+				7A1C8A5230B7E10000A10001 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

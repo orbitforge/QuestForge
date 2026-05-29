@@ -190,7 +190,7 @@ private struct QuestListContent: View {
                 }
                 .questForgeDarkListStyle()
                 .navigationTitle("Quests")
-                .navigationBarTitleDisplayMode(.inline)
+                .questForgeInlineNavigationTitleDisplayMode()
                 .sheet(isPresented: $showingCreateSheet) {
                     QuestFormView()
                 }
