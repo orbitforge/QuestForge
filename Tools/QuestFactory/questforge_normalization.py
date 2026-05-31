@@ -42,6 +42,7 @@ CATEGORY_ALIASES = {
 }
 
 NATURAL_DATE_WORDS = {"today", "tonight", "tomorrow", "morning", "evening", "later"}
+CURRENT_TIME_ANCHOR_RE = re.compile(r"\b(?:time is now|it is|current time is)\s+(\d{3,4}|\d{1,2}:\d{2})\b")
 
 
 def normalize_category(value: Any) -> tuple[str, str | None]:
@@ -119,6 +120,22 @@ def normalize_due_time(value: Any, context_text: str) -> tuple[str | None, str |
         return None, None
 
     if is_valid_time_string(raw):
+        for match in CURRENT_TIME_ANCHOR_RE.finditer(context_text.lower()):
+            anchor_raw = match.group(1).strip()
+            if ":" in anchor_raw:
+                hour, minute = anchor_raw.split(":", 1)
+            elif len(anchor_raw) == 3:
+                hour, minute = anchor_raw[0], anchor_raw[1:]
+            else:
+                hour, minute = anchor_raw[:2], anchor_raw[2:]
+
+            try:
+                anchor_hhmm = f"{int(hour):02d}:{int(minute):02d}"
+            except ValueError:
+                continue
+
+            if anchor_hhmm == raw:
+                return None, "Current-time anchor was misread as due_time; due_time cleared."
         return raw, None
 
     return None, f"Due time {raw!r} is not a specific HH:MM time."
