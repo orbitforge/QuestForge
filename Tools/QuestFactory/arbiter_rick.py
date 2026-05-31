@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Arbiter Rick v0.1a
+Arbiter Rick v0.3a
 
 Extractor-output judge for QuestForge Factory.
 
@@ -21,9 +21,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+from dataclasses import asdict, dataclass
 from datetime import date, timedelta
-from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +41,8 @@ ALLOWED_DIFFICULTY_HINTS = {"tiny", "small", "medium", "large", "epic", "unknown
 DEFAULT_INPUT_DIR = Path("model_auditions")
 DEFAULT_CLEAN_OUTPUT = Path("extracted_tasks_clean.json")
 DEFAULT_REPORT_OUTPUT = Path("arbiter_report.json")
+DEFAULT_MAX_OUTPUT_TOKENS = int(os.environ.get("QUESTFACTORY_EXTRACTOR_MAX_TOKENS", "6000"))
+DEFAULT_NEAR_CAP_DELTA = 24
 
 # Relative dates are anchored at runtime.
 # Default: local system date.
@@ -56,6 +59,11 @@ class CandidateScore:
     task_count: int
     warnings: list[str]
     fatal_error: str | None = None
+    max_output_tokens: int | None = None
+    generation_tokens: int | None = None
+    suspected_truncation: bool = False
+    truncation_reason: str | None = None
+    model_failure_type: str | None = None
 
 
 @dataclass
@@ -67,19 +75,145 @@ class ArbiterCorrection:
     reason: str
 
 
+@dataclass
+class TruncationDiagnosis:
+    suspected: bool
+    reasons: list[str]
+    generation_tokens: int | None
+
+
+def strip_output_wrapper(raw_text: str) -> str:
+    text = re.sub(r"<think>.*?</think>", "", raw_text, flags=re.DOTALL)
+    text = re.sub(r"\n=+\s*\nPrompt:\s*\d+\s+tokens.*$", "", text, flags=re.DOTALL)
+    text = text.strip()
+    text = re.sub(r"^\s*=+\s*\n", "", text)
+    text = re.sub(r"^\s*```(?:json)?\s*", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s*```\s*$", "", text)
+    return text.strip()
+
+
+def extract_generation_tokens(raw_text: str) -> int | None:
+    match = re.search(r"Generation:\s*(\d+)\s+tokens", raw_text)
+    if not match:
+        return None
+    try:
+        return int(match.group(1))
+    except ValueError:
+        return None
+
+
+def scan_json_state(text: str) -> tuple[bool, int, int]:
+    in_string = False
+    escaped = False
+    open_arrays = 0
+    open_objects = 0
+
+    for char in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+
+        if char == '"':
+            in_string = True
+        elif char == "[":
+            open_arrays += 1
+        elif char == "]":
+            if open_arrays > 0:
+                open_arrays -= 1
+        elif char == "{":
+            open_objects += 1
+        elif char == "}":
+            if open_objects > 0:
+                open_objects -= 1
+
+    return in_string, open_arrays, open_objects
+
+
+def looks_like_truncated_parse_error(exc: json.JSONDecodeError, payload: str) -> bool:
+    message = exc.msg.lower()
+    trailing_distance = len(payload) - exc.pos
+    return (
+        "unterminated" in message
+        or "unexpected end" in message
+        or "eof" in message
+        or ("expecting" in message and trailing_distance <= 6)
+    )
+
+
+def detect_truncation(
+    raw_text: str,
+    max_output_tokens: int | None,
+    near_cap_delta: int,
+) -> TruncationDiagnosis:
+    reasons: list[str] = []
+    generation_tokens = extract_generation_tokens(raw_text)
+
+    near_generation_cap = (
+        generation_tokens is not None
+        and max_output_tokens is not None
+        and generation_tokens >= max(1, max_output_tokens - near_cap_delta)
+    )
+
+    cleaned = strip_output_wrapper(raw_text)
+    array_start = cleaned.find("[")
+    json_region = cleaned[array_start:] if array_start != -1 else cleaned
+    array_end = json_region.rfind("]")
+
+    structural_signal = False
+
+    if array_start != -1 and array_end == -1:
+        reasons.append("missing_closing_array_bracket")
+        structural_signal = True
+
+    candidate = json_region if array_end == -1 else json_region[: array_end + 1]
+    if candidate:
+        in_string, open_arrays, open_objects = scan_json_state(candidate)
+        if in_string:
+            reasons.append("output_ends_mid_string")
+            structural_signal = True
+        if open_arrays > 0:
+            reasons.append("output_ends_mid_array")
+            structural_signal = True
+        if open_objects > 0:
+            reasons.append("output_ends_mid_object")
+            structural_signal = True
+
+        try:
+            json.loads(candidate)
+        except json.JSONDecodeError as exc:
+            if looks_like_truncated_parse_error(exc, candidate):
+                reasons.append(f"json_parse_unterminated_or_eof: {exc.msg}")
+                structural_signal = True
+            elif near_generation_cap:
+                reasons.append(f"json_parse_error_near_cap: {exc.msg}")
+
+    if near_generation_cap:
+        reasons.append("generation_tokens_near_configured_max")
+
+    unique_reasons = list(dict.fromkeys(reasons))
+    suspected = structural_signal or (
+        near_generation_cap and any(reason.startswith("json_parse_") for reason in unique_reasons)
+    )
+    return TruncationDiagnosis(suspected=suspected, reasons=unique_reasons, generation_tokens=generation_tokens)
+
+
 def extract_json_array(raw_text: str) -> list[Any]:
     """Extract the first plausible JSON array from noisy model output."""
+    cleaned = strip_output_wrapper(raw_text)
+    start = cleaned.find("[")
+    end = cleaned.rfind("]")
 
-    # Remove common chain-of-thought blocks if present.
-    raw_text = re.sub(r"<think>.*?</think>", "", raw_text, flags=re.DOTALL)
+    if start == -1:
+        raise ValueError("Could not find JSON array start '['.")
+    if end == -1 or end <= start:
+        raise ValueError("Could not find JSON array end ']'.")
 
-    start = raw_text.find("[")
-    end = raw_text.rfind("]")
-
-    if start == -1 or end == -1 or end <= start:
-        raise ValueError("Could not find JSON array boundaries.")
-
-    candidate = raw_text[start : end + 1]
+    candidate = cleaned[start : end + 1]
     payload = json.loads(candidate)
 
     if not isinstance(payload, list):
@@ -244,6 +378,7 @@ def apply_post_win_normalization(tasks: list[dict[str, Any]]) -> tuple[list[dict
 
     return normalized_tasks, corrections
 
+
 def has_specific_source_text(task: dict[str, Any], all_tasks: list[dict[str, Any]]) -> bool:
     source = task.get("source_text") or ""
     if not source:
@@ -362,11 +497,31 @@ def score_candidate(tasks: list[dict[str, Any]], model_name: str, file_path: Pat
     )
 
 
-def load_candidate(path: Path) -> tuple[list[dict[str, Any]] | None, CandidateScore]:
+def classify_failure_type(
+    fatal_error: str | None,
+    suspected_truncation: bool,
+    has_array_start: bool,
+) -> str:
+    if suspected_truncation:
+        return "truncated_output"
+    if fatal_error:
+        if not has_array_start:
+            return "no_json_output"
+        return "invalid_json_output"
+    return "unknown_failure"
+
+
+def load_candidate(
+    path: Path,
+    max_output_tokens: int | None,
+    near_cap_delta: int,
+) -> tuple[list[dict[str, Any]] | None, CandidateScore]:
     model_name = path.name.removesuffix("_raw.txt")
+    raw_text = path.read_text(encoding="utf-8")
+    truncation = detect_truncation(raw_text, max_output_tokens=max_output_tokens, near_cap_delta=near_cap_delta)
+    has_array_start = strip_output_wrapper(raw_text).find("[") != -1
 
     try:
-        raw_text = path.read_text(encoding="utf-8")
         raw_tasks = extract_json_array(raw_text)
         normalized_tasks = []
 
@@ -376,40 +531,94 @@ def load_candidate(path: Path) -> tuple[list[dict[str, Any]] | None, CandidateSc
             normalized_tasks.append(normalize_task(raw))
 
         score = score_candidate(normalized_tasks, model_name, path)
+        score.max_output_tokens = max_output_tokens
+        score.generation_tokens = truncation.generation_tokens
+        score.suspected_truncation = truncation.suspected
+        score.truncation_reason = "; ".join(truncation.reasons) if truncation.reasons else None
+
+        if score.suspected_truncation:
+            score.score = -9500
+            score.model_failure_type = "truncated_output"
+            score.warnings.append(
+                "Suspected truncation: candidate excluded from arbiter comparison because output appears cutoff."
+            )
+            # A cutoff at the generation limit is a harness/output-budget issue, not evidence the model cannot do the task.
+            return None, score
+
         return normalized_tasks, score
 
     except Exception as exc:
+        fatal_error = str(exc)
+        failure_type = classify_failure_type(
+            fatal_error=fatal_error,
+            suspected_truncation=truncation.suspected,
+            has_array_start=has_array_start,
+        )
         return None, CandidateScore(
             model_name=model_name,
             file_path=str(path),
-            score=-9999,
+            score=-9999 if failure_type != "truncated_output" else -9500,
             task_count=0,
             warnings=[],
-            fatal_error=str(exc),
+            fatal_error=fatal_error,
+            max_output_tokens=max_output_tokens,
+            generation_tokens=truncation.generation_tokens,
+            suspected_truncation=truncation.suspected,
+            truncation_reason="; ".join(truncation.reasons) if truncation.reasons else None,
+            model_failure_type=failure_type,
         )
 
 
-def pick_best_candidate(input_dir: Path) -> tuple[list[dict[str, Any]], list[CandidateScore]]:
+def pick_best_candidate(
+    input_dir: Path,
+    max_output_tokens: int | None,
+    near_cap_delta: int,
+) -> tuple[list[dict[str, Any]] | None, CandidateScore | None, list[CandidateScore]]:
     files = sorted(input_dir.glob("*_raw.txt"))
     if not files:
         raise SystemExit(f"No *_raw.txt files found in {input_dir}")
 
     best_tasks: list[dict[str, Any]] | None = None
+    best_candidate: CandidateScore | None = None
+    best_score = -10**9
     scores: list[CandidateScore] = []
 
     for path in files:
-        tasks, score = load_candidate(path)
+        tasks, score = load_candidate(path, max_output_tokens=max_output_tokens, near_cap_delta=near_cap_delta)
         scores.append(score)
 
-        if tasks is not None:
-            if best_tasks is None or score.score > max(s.score for s in scores[:-1]):
-                best_tasks = tasks
-
-    if best_tasks is None:
-        raise SystemExit("No valid candidate outputs could be parsed.")
+        if tasks is not None and score.model_failure_type is None and score.score > best_score:
+            best_tasks = tasks
+            best_candidate = score
+            best_score = score.score
 
     scores.sort(key=lambda item: item.score, reverse=True)
-    return best_tasks, scores
+    return best_tasks, best_candidate, scores
+
+
+def write_report(
+    report_output: Path,
+    winner: CandidateScore | None,
+    scores: list[CandidateScore],
+    corrections: list[ArbiterCorrection],
+    clean_output: Path,
+    max_output_tokens: int | None,
+) -> None:
+    report = {
+        "arbiter_version": "0.3a",
+        "today_anchor": TODAY.isoformat(),
+        "tomorrow_anchor": TOMORROW.isoformat(),
+        "winner": winner.model_name if winner else None,
+        "winner_score": winner.score if winner else None,
+        "clean_output": str(clean_output),
+        "max_output_tokens": max_output_tokens,
+        "corrections": [asdict(correction) for correction in corrections],
+        "candidates": [asdict(score) for score in scores],
+    }
+    report_output.write_text(
+        json.dumps(report, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
 
 
 def main() -> None:
@@ -420,7 +629,24 @@ def main() -> None:
     parser.add_argument("--out", default=str(DEFAULT_CLEAN_OUTPUT), help="Clean extracted task JSON output path.")
     parser.add_argument("--report", default=str(DEFAULT_REPORT_OUTPUT), help="Arbiter report JSON output path.")
     parser.add_argument("--today", help="Anchor relative dates with YYYY-MM-DD instead of local system date.")
+    parser.add_argument(
+        "--max-output-tokens",
+        type=int,
+        default=DEFAULT_MAX_OUTPUT_TOKENS,
+        help=f"Configured model output token cap used to detect truncation (default: {DEFAULT_MAX_OUTPUT_TOKENS}).",
+    )
+    parser.add_argument(
+        "--truncation-near-cap-delta",
+        type=int,
+        default=DEFAULT_NEAR_CAP_DELTA,
+        help=f"Treat generation as near-cap when within this many tokens of max (default: {DEFAULT_NEAR_CAP_DELTA}).",
+    )
     args = parser.parse_args()
+
+    if args.max_output_tokens <= 0:
+        raise SystemExit("--max-output-tokens must be a positive integer.")
+    if args.truncation_near_cap_delta < 0:
+        raise SystemExit("--truncation-near-cap-delta must be >= 0.")
 
     if args.today:
         try:
@@ -433,8 +659,35 @@ def main() -> None:
     clean_output = Path(args.out)
     report_output = Path(args.report)
 
-    best_tasks, scores = pick_best_candidate(input_dir)
-    winner = scores[0]
+    best_tasks, best_candidate, scores = pick_best_candidate(
+        input_dir,
+        max_output_tokens=args.max_output_tokens,
+        near_cap_delta=args.truncation_near_cap_delta,
+    )
+
+    if best_tasks is None:
+        write_report(
+            report_output=report_output,
+            winner=None,
+            scores=scores,
+            corrections=[],
+            clean_output=clean_output,
+            max_output_tokens=args.max_output_tokens,
+        )
+        raise SystemExit("No non-truncated valid candidate outputs could be parsed.")
+
+    if best_candidate is None:
+        write_report(
+            report_output=report_output,
+            winner=None,
+            scores=scores,
+            corrections=[],
+            clean_output=clean_output,
+            max_output_tokens=args.max_output_tokens,
+        )
+        raise SystemExit("No winning candidate available after filtering.")
+
+    winner = best_candidate
     clean_tasks, corrections = apply_post_win_normalization(best_tasks)
 
     clean_output.write_text(
@@ -442,23 +695,16 @@ def main() -> None:
         encoding="utf-8",
     )
 
-    report = {
-        "arbiter_version": "0.2a",
-        "today_anchor": TODAY.isoformat(),
-        "tomorrow_anchor": TOMORROW.isoformat(),
-        "winner": winner.model_name,
-        "winner_score": winner.score,
-        "clean_output": str(clean_output),
-        "corrections": [asdict(correction) for correction in corrections],
-        "candidates": [asdict(score) for score in scores],
-    }
-
-    report_output.write_text(
-        json.dumps(report, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
+    write_report(
+        report_output=report_output,
+        winner=winner,
+        scores=scores,
+        corrections=corrections,
+        clean_output=clean_output,
+        max_output_tokens=args.max_output_tokens,
     )
 
-    print("Arbiter Rick v0.2a judgment complete.")
+    print("Arbiter Rick v0.3a judgment complete.")
     print(f"Winner: {winner.model_name}")
     print(f"Score: {winner.score}")
     print(f"Wrote clean tasks: {clean_output}")

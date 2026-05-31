@@ -5,6 +5,15 @@ ROOT="/Users/elbancol/Documents/Xcode/QuestForge/Tools/QuestFactory"
 MLX="${MLX:-/Users/elbancol/.local/bin/mlx_lm.generate}"
 LLAMA3_1_8B="/Users/elbancol/AI/MLX-Models/Llama-3.1-8B-Instruct-4bit"
 FLAVOR_MODEL="/Users/elbancol/AI/MLX-Models/gemma-3-12b-it-4bit"
+EXTRACTOR_MAX_TOKENS="${QUESTFACTORY_EXTRACTOR_MAX_TOKENS:-6000}"
+DEFAULT_FLAVOR_MAX_TOKENS_QUALITY=6000
+DEFAULT_FLAVOR_MAX_TOKENS_QUICK=2400
+FLAVOR_MAX_TOKENS="${QUESTFACTORY_FLAVOR_MAX_TOKENS:-}"
+ENABLE_THINKING="${QUESTFACTORY_ENABLE_THINKING:-0}"
+CHUNK_ITEMS_PER_CALL="${QUESTFACTORY_CHUNK_ITEMS_PER_CALL:-0}"
+EXTRACTOR_MODELS="${QUESTFACTORY_EXTRACTOR_MODELS:-all}"
+FLAVOR_FALLBACK_USED=0
+FLAVOR_DIAGNOSTICS_FILE=""
 
 cd "$ROOT"
 
@@ -19,6 +28,14 @@ Modes:
   quality  Existing validated multi-model quality script.
   plain    Single llama3_1_8b extractor, Arbiter Rick, factual finalizer, assembler.
   opera    Experimental alias to quality for now.
+
+Options:
+  --extractor-max-tokens N  Max generated tokens for extractor model calls (default: 6000).
+  --flavor-max-tokens N     Max generated tokens for flavor model calls (quality default: 6000; quick default: 2400).
+  --enable-thinking         Request thinking mode (config-only toggle; MLX flag wiring TODO).
+  --disable-thinking        Disable thinking mode request (default).
+  --chunk-items-per-call N  Recommended chunk size for extraction scaffolding, 3-5 (0 disables note).
+  --extractor-models LIST   Comma-separated quality extractor models (e.g. qwen3_4b,qwen3_14b). Default: all.
 TEXT
 }
 
@@ -46,6 +63,66 @@ while [ "$#" -gt 0 ]; do
       MODE="$2"
       shift 2
       ;;
+    --extractor-max-tokens)
+      if [ "$#" -lt 2 ]; then
+        echo "ERROR: --extractor-max-tokens requires a value."
+        usage
+        exit 2
+      fi
+      EXTRACTOR_MAX_TOKENS="$2"
+      shift 2
+      ;;
+    --extractor-max-tokens=*)
+      EXTRACTOR_MAX_TOKENS="${1#--extractor-max-tokens=}"
+      shift
+      ;;
+    --flavor-max-tokens)
+      if [ "$#" -lt 2 ]; then
+        echo "ERROR: --flavor-max-tokens requires a value."
+        usage
+        exit 2
+      fi
+      FLAVOR_MAX_TOKENS="$2"
+      shift 2
+      ;;
+    --flavor-max-tokens=*)
+      FLAVOR_MAX_TOKENS="${1#--flavor-max-tokens=}"
+      shift
+      ;;
+    --enable-thinking)
+      ENABLE_THINKING=1
+      shift
+      ;;
+    --disable-thinking)
+      ENABLE_THINKING=0
+      shift
+      ;;
+    --chunk-items-per-call)
+      if [ "$#" -lt 2 ]; then
+        echo "ERROR: --chunk-items-per-call requires a value."
+        usage
+        exit 2
+      fi
+      CHUNK_ITEMS_PER_CALL="$2"
+      shift 2
+      ;;
+    --chunk-items-per-call=*)
+      CHUNK_ITEMS_PER_CALL="${1#--chunk-items-per-call=}"
+      shift
+      ;;
+    --extractor-models)
+      if [ "$#" -lt 2 ]; then
+        echo "ERROR: --extractor-models requires a value."
+        usage
+        exit 2
+      fi
+      EXTRACTOR_MODELS="$2"
+      shift 2
+      ;;
+    --extractor-models=*)
+      EXTRACTOR_MODELS="${1#--extractor-models=}"
+      shift
+      ;;
     -h|--help)
       usage
       exit 0
@@ -59,6 +136,48 @@ while [ "$#" -gt 0 ]; do
 done
 
 MODE="$(printf "%s" "$MODE" | tr '[:upper:]' '[:lower:]')"
+
+if [ -z "${FLAVOR_MAX_TOKENS// }" ]; then
+  case "$MODE" in
+    quick)
+      FLAVOR_MAX_TOKENS="$DEFAULT_FLAVOR_MAX_TOKENS_QUICK"
+      ;;
+    *)
+      FLAVOR_MAX_TOKENS="$DEFAULT_FLAVOR_MAX_TOKENS_QUALITY"
+      ;;
+  esac
+fi
+
+if ! [[ "$EXTRACTOR_MAX_TOKENS" =~ ^[0-9]+$ ]] || [ "$EXTRACTOR_MAX_TOKENS" -le 0 ]; then
+  echo "ERROR: --extractor-max-tokens must be a positive integer."
+  exit 2
+fi
+
+if ! [[ "$FLAVOR_MAX_TOKENS" =~ ^[0-9]+$ ]] || [ "$FLAVOR_MAX_TOKENS" -le 0 ]; then
+  echo "ERROR: --flavor-max-tokens must be a positive integer."
+  exit 2
+fi
+
+if ! [[ "$CHUNK_ITEMS_PER_CALL" =~ ^[0-9]+$ ]]; then
+  echo "ERROR: --chunk-items-per-call must be an integer."
+  exit 2
+fi
+
+if [ "$CHUNK_ITEMS_PER_CALL" -ne 0 ] && { [ "$CHUNK_ITEMS_PER_CALL" -lt 3 ] || [ "$CHUNK_ITEMS_PER_CALL" -gt 5 ]; }; then
+  echo "ERROR: --chunk-items-per-call must be 0 or between 3 and 5."
+  exit 2
+fi
+
+if [ -z "${EXTRACTOR_MODELS// }" ]; then
+  echo "ERROR: --extractor-models cannot be empty."
+  exit 2
+fi
+
+export QUESTFACTORY_EXTRACTOR_MAX_TOKENS="$EXTRACTOR_MAX_TOKENS"
+export QUESTFACTORY_FLAVOR_MAX_TOKENS="$FLAVOR_MAX_TOKENS"
+export QUESTFACTORY_ENABLE_THINKING="$ENABLE_THINKING"
+export QUESTFACTORY_CHUNK_ITEMS_PER_CALL="$CHUNK_ITEMS_PER_CALL"
+export QUESTFACTORY_EXTRACTOR_MODELS="$EXTRACTOR_MODELS"
 
 REPORT_READY=0
 
@@ -76,6 +195,7 @@ setup_benchmark_report() {
   STAGE_TIMINGS_FILE="$ROOT/.factory_stage_timings_${RUN_ID}.jsonl"
   MODEL_TIMINGS_FILE="$ROOT/.factory_model_timings_${RUN_ID}.jsonl"
   MODELS_ATTEMPTED_FILE="$ROOT/.factory_models_attempted_${RUN_ID}.txt"
+  FLAVOR_DIAGNOSTICS_FILE="$ROOT/.factory_flavor_diag_${RUN_ID}.json"
 
   : > "$STAGE_TIMINGS_FILE"
   : > "$MODEL_TIMINGS_FILE"
@@ -97,6 +217,9 @@ write_benchmark_report() {
     --stage-timings "$STAGE_TIMINGS_FILE" \
     --model-timings "$MODEL_TIMINGS_FILE" \
     --models-attempted "$MODELS_ATTEMPTED_FILE" \
+    --flavor-max-tokens "$FLAVOR_MAX_TOKENS" \
+    --flavor-fallback-used "$FLAVOR_FALLBACK_USED" \
+    --flavor-diagnostics "$FLAVOR_DIAGNOSTICS_FILE" \
     --out factory_run_report.json
 }
 
@@ -107,7 +230,7 @@ on_exit() {
   if [ "$REPORT_READY" = "1" ]; then
     set +e
     write_benchmark_report "$status"
-    rm -f "$STAGE_TIMINGS_FILE" "$MODEL_TIMINGS_FILE" "$MODELS_ATTEMPTED_FILE"
+    rm -f "$STAGE_TIMINGS_FILE" "$MODEL_TIMINGS_FILE" "$MODELS_ATTEMPTED_FILE" "$FLAVOR_DIAGNOSTICS_FILE"
   fi
 
   exit "$status"
@@ -160,6 +283,7 @@ time_stage() {
 
 setup_benchmark_report
 trap on_exit EXIT
+export QUESTFACTORY_FLAVOR_DIAGNOSTICS_FILE="$FLAVOR_DIAGNOSTICS_FILE"
 
 rm -f questforge_import.json
 
@@ -274,7 +398,7 @@ run_single_extractor() {
   "$MLX" \
     --model "$model_path" \
     --prompt "$(cat extractor_prompt.md)" \
-    --max-tokens 1200 \
+    --max-tokens "$EXTRACTOR_MAX_TOKENS" \
     2>&1 | tee "$audition_dir/${model_name}_raw.txt"
   status="$?"
   set -e
@@ -358,7 +482,7 @@ run_flavor_model() {
   "$MLX" \
     --model "$FLAVOR_MODEL" \
     --prompt "$(cat flavor_prompt.md)" \
-    --max-tokens 2400 \
+    --max-tokens "$FLAVOR_MAX_TOKENS" \
     2>&1 | tee flavored_tasks_llm_raw.txt
   status="$?"
   set -e
@@ -367,13 +491,84 @@ run_flavor_model() {
   return "$status"
 }
 
+run_flavor_chunked_scaffold() {
+  local chunk_size="$1"
+  echo "TODO(flavor_chunking): chunk flavoring into ${chunk_size}-task calls, validate each chunk, merge, and fallback per chunk."
+  return 1
+}
+
+mark_flavor_fallback_used() {
+  FLAVOR_FALLBACK_USED=1
+  python3 - "$FLAVOR_DIAGNOSTICS_FILE" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+payload = {}
+if path.exists():
+    try:
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(loaded, dict):
+            payload = loaded
+    except json.JSONDecodeError:
+        payload = {}
+
+payload["flavor_fallback_used"] = True
+path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+PY
+}
+
+print_flavor_fallback_warning() {
+  local summary
+  summary="$(python3 - "$FLAVOR_DIAGNOSTICS_FILE" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+if not path.exists():
+    print("classification unavailable")
+    raise SystemExit(0)
+
+try:
+    payload = json.loads(path.read_text(encoding="utf-8"))
+except json.JSONDecodeError:
+    print("classification unavailable")
+    raise SystemExit(0)
+
+if not isinstance(payload, dict):
+    print("classification unavailable")
+    raise SystemExit(0)
+
+failure_type = payload.get("flavor_failure_type") or "unknown_failure"
+suspected = bool(payload.get("flavor_suspected_truncation"))
+reasons = payload.get("flavor_truncation_reason")
+if isinstance(reasons, list):
+    reason_text = "; ".join(str(item) for item in reasons if isinstance(item, str) and item)
+elif isinstance(reasons, str):
+    reason_text = reasons
+else:
+    reason_text = ""
+
+if not reason_text:
+    reason_text = payload.get("failure_detail") or "n/a"
+
+print(f"{failure_type}; suspected_truncation={str(suspected).lower()}; reason={reason_text}")
+PY
+)"
+  echo "WARNING: Flavor output could not be finalized (${summary}); falling back to plain normalized tasks."
+}
+
 finalize_flavor_and_assemble() {
-  if python3 finalize_flavored_tasks.py; then
+  if python3 finalize_flavored_tasks.py --max-output-tokens "$FLAVOR_MAX_TOKENS" --report "$FLAVOR_DIAGNOSTICS_FILE"; then
+    FLAVOR_FALLBACK_USED=0
     python3 questforge_factory.py --input flavored_tasks.json --out questforge_import.json
     return
   fi
 
-  echo "WARNING: Flavor output could not be finalized; falling back to plain normalized tasks."
+  print_flavor_fallback_warning
+  mark_flavor_fallback_used
   python3 finalize_plain_tasks.py --input extracted_tasks_clean.json --out plain_tasks.json
   python3 questforge_factory.py --input plain_tasks.json --out questforge_import.json
 }
@@ -406,10 +601,46 @@ finish_run() {
   echo "Next: Import generated quests from the Factory preview."
 }
 
+print_extractor_config() {
+  echo "Extractor max output tokens: $EXTRACTOR_MAX_TOKENS"
+  echo "Flavor max output tokens: $FLAVOR_MAX_TOKENS"
+  if [ "$ENABLE_THINKING" = "1" ]; then
+    echo "Thinking mode request: enabled (flag wiring TODO for local MLX wrapper)"
+  else
+    echo "Thinking mode request: disabled"
+  fi
+  if [ "$CHUNK_ITEMS_PER_CALL" -ge 3 ] && [ "$CHUNK_ITEMS_PER_CALL" -le 5 ]; then
+    echo "Chunked extraction recommendation: ${CHUNK_ITEMS_PER_CALL} tasks per model call."
+  fi
+  echo "Extractor model selection: $EXTRACTOR_MODELS"
+}
+
+record_quality_models_attempted() {
+  local known_models=("qwen3_4b" "qwen3_14b" "gemma3_text_12b" "gemma3_12b" "llama3_1_8b")
+  local model_name
+
+  if [ "$EXTRACTOR_MODELS" = "all" ]; then
+    for model_name in "${known_models[@]}"; do
+      record_model_attempted "$model_name"
+    done
+  else
+    local normalized
+    normalized=",${EXTRACTOR_MODELS// /},"
+    for model_name in "${known_models[@]}"; do
+      if [[ "$normalized" == *",$model_name,"* ]]; then
+        record_model_attempted "$model_name"
+      fi
+    done
+  fi
+
+  record_model_attempted "gemma3_12b_flavor"
+}
+
 run_quick() {
   echo ""
   echo "QuestFactory Quick Run"
   echo "======================"
+  print_extractor_config
   require_raw_tasks
 
   echo ""
@@ -422,7 +653,7 @@ run_quick() {
 
   echo ""
   echo "3/7 Running Arbiter Rick..."
-  time_stage "run_arbiter" python3 arbiter_rick.py --input-dir model_auditions
+  time_stage "run_arbiter" python3 arbiter_rick.py --input-dir model_auditions --max-output-tokens "$EXTRACTOR_MAX_TOKENS"
 
   run_flavor_and_assemble
   finish_run "Quick"
@@ -432,6 +663,7 @@ run_plain() {
   echo ""
   echo "QuestFactory Plain Run"
   echo "======================"
+  print_extractor_config
   require_raw_tasks
 
   echo ""
@@ -444,7 +676,7 @@ run_plain() {
 
   echo ""
   echo "3/6 Running Arbiter Rick..."
-  time_stage "run_arbiter" python3 arbiter_rick.py --input-dir model_auditions
+  time_stage "run_arbiter" python3 arbiter_rick.py --input-dir model_auditions --max-output-tokens "$EXTRACTOR_MAX_TOKENS"
 
   echo ""
   echo "4/6 Finalizing plain tasks..."
@@ -468,13 +700,23 @@ run_plain() {
 case "$MODE" in
   quality)
     echo "QuestFactory wrapper selected mode: quality"
-    record_model_attempted "qwen3_4b"
-    record_model_attempted "qwen3_14b"
-    record_model_attempted "gemma3_text_12b"
-    record_model_attempted "gemma3_12b"
-    record_model_attempted "llama3_1_8b"
-    record_model_attempted "gemma3_12b_flavor"
-    time_stage "quality_script" ./run_quest_factory_quality.sh
+    print_extractor_config
+    record_quality_models_attempted
+    if [ "$ENABLE_THINKING" = "1" ]; then
+      time_stage "quality_script" ./run_quest_factory_quality.sh \
+        --extractor-max-tokens "$EXTRACTOR_MAX_TOKENS" \
+        --flavor-max-tokens "$FLAVOR_MAX_TOKENS" \
+        --chunk-items-per-call "$CHUNK_ITEMS_PER_CALL" \
+        --extractor-models "$EXTRACTOR_MODELS" \
+        --enable-thinking
+    else
+      time_stage "quality_script" ./run_quest_factory_quality.sh \
+        --extractor-max-tokens "$EXTRACTOR_MAX_TOKENS" \
+        --flavor-max-tokens "$FLAVOR_MAX_TOKENS" \
+        --chunk-items-per-call "$CHUNK_ITEMS_PER_CALL" \
+        --extractor-models "$EXTRACTOR_MODELS" \
+        --disable-thinking
+    fi
     ;;
   quick)
     echo "QuestFactory wrapper selected mode: quick"
@@ -487,13 +729,23 @@ case "$MODE" in
   opera|full-goblin-opera|full_goblin_opera)
     echo "QuestFactory wrapper selected mode: opera"
     echo "Full Goblin Opera is experimental and currently aliases to Quality Mode."
-    record_model_attempted "qwen3_4b"
-    record_model_attempted "qwen3_14b"
-    record_model_attempted "gemma3_text_12b"
-    record_model_attempted "gemma3_12b"
-    record_model_attempted "llama3_1_8b"
-    record_model_attempted "gemma3_12b_flavor"
-    time_stage "quality_script" ./run_quest_factory_quality.sh
+    print_extractor_config
+    record_quality_models_attempted
+    if [ "$ENABLE_THINKING" = "1" ]; then
+      time_stage "quality_script" ./run_quest_factory_quality.sh \
+        --extractor-max-tokens "$EXTRACTOR_MAX_TOKENS" \
+        --flavor-max-tokens "$FLAVOR_MAX_TOKENS" \
+        --chunk-items-per-call "$CHUNK_ITEMS_PER_CALL" \
+        --extractor-models "$EXTRACTOR_MODELS" \
+        --enable-thinking
+    else
+      time_stage "quality_script" ./run_quest_factory_quality.sh \
+        --extractor-max-tokens "$EXTRACTOR_MAX_TOKENS" \
+        --flavor-max-tokens "$FLAVOR_MAX_TOKENS" \
+        --chunk-items-per-call "$CHUNK_ITEMS_PER_CALL" \
+        --extractor-models "$EXTRACTOR_MODELS" \
+        --disable-thinking
+    fi
     ;;
   *)
     echo "ERROR: Unknown QuestFactory mode: $MODE"

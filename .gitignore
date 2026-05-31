@@ -21,3 +21,6 @@ QuestForge.xcodeproj/xcuserdata/
 
 # macOS junk
 .DS_Store
+
+# QuestFactory run temps
+Tools/QuestFactory/.factory_*

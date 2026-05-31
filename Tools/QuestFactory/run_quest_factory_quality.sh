@@ -3,14 +3,151 @@ set -euo pipefail
 
 ROOT="/Users/elbancol/Documents/Xcode/QuestForge/Tools/QuestFactory"
 MLX="${MLX:-/Users/elbancol/.local/bin/mlx_lm.generate}"
+EXTRACTOR_MAX_TOKENS="${QUESTFACTORY_EXTRACTOR_MAX_TOKENS:-6000}"
+FLAVOR_MAX_TOKENS="${QUESTFACTORY_FLAVOR_MAX_TOKENS:-6000}"
+ENABLE_THINKING="${QUESTFACTORY_ENABLE_THINKING:-0}"
+CHUNK_ITEMS_PER_CALL="${QUESTFACTORY_CHUNK_ITEMS_PER_CALL:-0}"
+EXTRACTOR_MODELS="${QUESTFACTORY_EXTRACTOR_MODELS:-all}"
+FLAVOR_DIAGNOSTICS_FILE="${QUESTFACTORY_FLAVOR_DIAGNOSTICS_FILE:-flavor_stage_report.json}"
 
 cd "$ROOT"
 
 rm -f questforge_import.json
 
+usage() {
+  cat <<'TEXT'
+Usage: ./run_quest_factory_quality.sh [--extractor-max-tokens N] [--flavor-max-tokens N] [--enable-thinking|--disable-thinking] [--chunk-items-per-call N] [--extractor-models LIST]
+
+Options:
+  --extractor-max-tokens N  Max generated tokens for each extractor model call (default: 6000).
+  --flavor-max-tokens N     Max generated tokens for flavor model call (default: 6000).
+  --enable-thinking         Request thinking mode (config-only toggle; local MLX flag wiring is TODO).
+  --disable-thinking        Disable thinking mode request (default).
+  --chunk-items-per-call N  Recommended chunk size for extraction scaffolding, 3-5 (0 disables note).
+  --extractor-models LIST   Comma-separated extractor model names to audition (default: all).
+TEXT
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --extractor-max-tokens)
+      if [ "$#" -lt 2 ]; then
+        echo "ERROR: --extractor-max-tokens requires a value."
+        usage
+        exit 2
+      fi
+      EXTRACTOR_MAX_TOKENS="$2"
+      shift 2
+      ;;
+    --extractor-max-tokens=*)
+      EXTRACTOR_MAX_TOKENS="${1#--extractor-max-tokens=}"
+      shift
+      ;;
+    --flavor-max-tokens)
+      if [ "$#" -lt 2 ]; then
+        echo "ERROR: --flavor-max-tokens requires a value."
+        usage
+        exit 2
+      fi
+      FLAVOR_MAX_TOKENS="$2"
+      shift 2
+      ;;
+    --flavor-max-tokens=*)
+      FLAVOR_MAX_TOKENS="${1#--flavor-max-tokens=}"
+      shift
+      ;;
+    --enable-thinking)
+      ENABLE_THINKING=1
+      shift
+      ;;
+    --disable-thinking)
+      ENABLE_THINKING=0
+      shift
+      ;;
+    --chunk-items-per-call)
+      if [ "$#" -lt 2 ]; then
+        echo "ERROR: --chunk-items-per-call requires a value."
+        usage
+        exit 2
+      fi
+      CHUNK_ITEMS_PER_CALL="$2"
+      shift 2
+      ;;
+    --chunk-items-per-call=*)
+      CHUNK_ITEMS_PER_CALL="${1#--chunk-items-per-call=}"
+      shift
+      ;;
+    --extractor-models)
+      if [ "$#" -lt 2 ]; then
+        echo "ERROR: --extractor-models requires a value."
+        usage
+        exit 2
+      fi
+      EXTRACTOR_MODELS="$2"
+      shift 2
+      ;;
+    --extractor-models=*)
+      EXTRACTOR_MODELS="${1#--extractor-models=}"
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "ERROR: Unknown argument: $1"
+      usage
+      exit 2
+      ;;
+  esac
+done
+
+if ! [[ "$EXTRACTOR_MAX_TOKENS" =~ ^[0-9]+$ ]] || [ "$EXTRACTOR_MAX_TOKENS" -le 0 ]; then
+  echo "ERROR: --extractor-max-tokens must be a positive integer."
+  exit 2
+fi
+
+if ! [[ "$FLAVOR_MAX_TOKENS" =~ ^[0-9]+$ ]] || [ "$FLAVOR_MAX_TOKENS" -le 0 ]; then
+  echo "ERROR: --flavor-max-tokens must be a positive integer."
+  exit 2
+fi
+
+if ! [[ "$CHUNK_ITEMS_PER_CALL" =~ ^[0-9]+$ ]]; then
+  echo "ERROR: --chunk-items-per-call must be an integer."
+  exit 2
+fi
+
+if [ "$CHUNK_ITEMS_PER_CALL" -ne 0 ] && { [ "$CHUNK_ITEMS_PER_CALL" -lt 3 ] || [ "$CHUNK_ITEMS_PER_CALL" -gt 5 ]; }; then
+  echo "ERROR: --chunk-items-per-call must be 0 or between 3 and 5."
+  exit 2
+fi
+
+if [ -z "${EXTRACTOR_MODELS// }" ]; then
+  echo "ERROR: --extractor-models cannot be empty."
+  exit 2
+fi
+
+export QUESTFACTORY_EXTRACTOR_MAX_TOKENS="$EXTRACTOR_MAX_TOKENS"
+export QUESTFACTORY_FLAVOR_MAX_TOKENS="$FLAVOR_MAX_TOKENS"
+export QUESTFACTORY_ENABLE_THINKING="$ENABLE_THINKING"
+export QUESTFACTORY_CHUNK_ITEMS_PER_CALL="$CHUNK_ITEMS_PER_CALL"
+export QUESTFACTORY_EXTRACTOR_MODELS="$EXTRACTOR_MODELS"
+export QUESTFACTORY_FLAVOR_DIAGNOSTICS_FILE="$FLAVOR_DIAGNOSTICS_FILE"
+
 echo ""
 echo "🏭 QuestFactory Quality Run"
 echo "=========================="
+echo "Extractor max output tokens: $EXTRACTOR_MAX_TOKENS"
+echo "Flavor max output tokens: $FLAVOR_MAX_TOKENS"
+if [ "$ENABLE_THINKING" = "1" ]; then
+  echo "Thinking mode request: enabled (flag wiring TODO for local MLX wrapper)"
+else
+  echo "Thinking mode request: disabled"
+fi
+if [ "$CHUNK_ITEMS_PER_CALL" -ge 3 ] && [ "$CHUNK_ITEMS_PER_CALL" -le 5 ]; then
+  echo "Chunked extraction recommendation: ${CHUNK_ITEMS_PER_CALL} tasks per model call."
+fi
+echo "Extractor model selection: $EXTRACTOR_MODELS"
 
 if [ ! -f raw_tasks.txt ]; then
   echo "ERROR: raw_tasks.txt not found."
@@ -94,7 +231,26 @@ MODELS=(
   "llama3_1_8b|/Users/elbancol/AI/MLX-Models/Llama-3.1-8B-Instruct-4bit"
 )
 
-for entry in "${MODELS[@]}"; do
+SELECTED_MODELS=()
+if [ "$EXTRACTOR_MODELS" = "all" ]; then
+  SELECTED_MODELS=("${MODELS[@]}")
+else
+  normalized=",${EXTRACTOR_MODELS// /},"
+  for entry in "${MODELS[@]}"; do
+    name="${entry%%|*}"
+    if [[ "$normalized" == *",$name,"* ]]; then
+      SELECTED_MODELS+=("$entry")
+    fi
+  done
+fi
+
+if [ "${#SELECTED_MODELS[@]}" -eq 0 ]; then
+  echo "ERROR: --extractor-models did not match any known model names."
+  echo "Known models: qwen3_4b,qwen3_14b,gemma3_text_12b,gemma3_12b,llama3_1_8b"
+  exit 2
+fi
+
+for entry in "${SELECTED_MODELS[@]}"; do
   name="${entry%%|*}"
   model="${entry#*|}"
 
@@ -109,13 +265,13 @@ for entry in "${MODELS[@]}"; do
   "$MLX" \
     --model "$model" \
     --prompt "$(cat extractor_prompt.md)" \
-    --max-tokens 1200 \
+    --max-tokens "$EXTRACTOR_MAX_TOKENS" \
     2>&1 | tee "model_auditions/${name}_raw.txt"
 done
 
 echo ""
 echo "3/7 Running Arbiter Rick..."
-python3 arbiter_rick.py
+python3 arbiter_rick.py --max-output-tokens "$EXTRACTOR_MAX_TOKENS"
 
 echo ""
 echo "4/7 Building flavor prompt..."
@@ -180,20 +336,84 @@ TEXT
 
 cat extracted_tasks_clean.json >> flavor_prompt.md
 
+# TODO(flavor_chunking): flavor 3-5 tasks per call, validate each chunk, merge successful chunks, and fallback per chunk.
 echo ""
 echo "5/7 Running flavor model..."
 "$MLX" \
   --model /Users/elbancol/AI/MLX-Models/gemma-3-12b-it-4bit \
   --prompt "$(cat flavor_prompt.md)" \
-  --max-tokens 2400 \
+  --max-tokens "$FLAVOR_MAX_TOKENS" \
   2>&1 | tee flavored_tasks_llm_raw.txt
+
+mark_flavor_fallback_used() {
+  python3 - "$FLAVOR_DIAGNOSTICS_FILE" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+payload = {}
+if path.exists():
+    try:
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(loaded, dict):
+            payload = loaded
+    except json.JSONDecodeError:
+        payload = {}
+
+payload["flavor_fallback_used"] = True
+path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+PY
+}
+
+print_flavor_fallback_warning() {
+  local summary
+  summary="$(python3 - "$FLAVOR_DIAGNOSTICS_FILE" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+if not path.exists():
+    print("classification unavailable")
+    raise SystemExit(0)
+
+try:
+    payload = json.loads(path.read_text(encoding="utf-8"))
+except json.JSONDecodeError:
+    print("classification unavailable")
+    raise SystemExit(0)
+
+if not isinstance(payload, dict):
+    print("classification unavailable")
+    raise SystemExit(0)
+
+failure_type = payload.get("flavor_failure_type") or "unknown_failure"
+suspected = bool(payload.get("flavor_suspected_truncation"))
+reasons = payload.get("flavor_truncation_reason")
+if isinstance(reasons, list):
+    reason_text = "; ".join(str(item) for item in reasons if isinstance(item, str) and item)
+elif isinstance(reasons, str):
+    reason_text = reasons
+else:
+    reason_text = ""
+
+if not reason_text:
+    reason_text = payload.get("failure_detail") or "n/a"
+
+print(f"{failure_type}; suspected_truncation={str(suspected).lower()}; reason={reason_text}")
+PY
+)"
+  echo "WARNING: Flavor output could not be finalized (${summary}); falling back to plain normalized tasks."
+}
 
 echo ""
 echo "6/7 Finalizing flavor and assembling QuestForge JSON..."
-if python3 finalize_flavored_tasks.py; then
+if python3 finalize_flavored_tasks.py --max-output-tokens "$FLAVOR_MAX_TOKENS" --report "$FLAVOR_DIAGNOSTICS_FILE"; then
   python3 questforge_factory.py --input flavored_tasks.json --out questforge_import.json
 else
-  echo "WARNING: Flavor output could not be finalized; falling back to plain normalized tasks."
+  print_flavor_fallback_warning
+  mark_flavor_fallback_used
   python3 finalize_plain_tasks.py --input extracted_tasks_clean.json --out plain_tasks.json
   python3 questforge_factory.py --input plain_tasks.json --out questforge_import.json
 fi
