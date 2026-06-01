@@ -249,6 +249,18 @@ private struct QuestListContent: View {
         .buttonStyle(.plain)
         .listRowInsets(QuestForgeScreenLayout.rowInsets(using: appearance))
         .listRowBackground(Color.clear)
+        .contextMenu {
+            if let activeOrbit {
+                Button {
+                    toggleOrbitAssignment(for: quest, activeOrbit: activeOrbit)
+                } label: {
+                    Label(
+                        quest.orbitStableId == activeOrbit.stableId ? "Remove Orbit" : "Add to Orbit",
+                        systemImage: quest.orbitStableId == activeOrbit.stableId ? "minus.circle" : "plus.circle"
+                    )
+                }
+            }
+        }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
                 QuestEngine(modelContext: modelContext).deleteQuest(quest)
